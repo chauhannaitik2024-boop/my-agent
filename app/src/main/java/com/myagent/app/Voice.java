@@ -66,7 +66,8 @@ class Voice {
         } catch (Exception ignored) {
             // Some speech engines cannot list voices; the language default is fine.
         }
-        tts.setPitch(1.05f);
+        tts.setPitch(1.2f);
+        tts.setSpeechRate(0.98f);
     }
 
     boolean speaking() { return pending > 0; }
@@ -115,6 +116,16 @@ class Voice {
     }
 
     private byte[] fetch(String text) throws Exception {
+        try {
+            return fetch(text, true);
+        } catch (BadRequest e) {
+            return fetch(text, false);
+        }
+    }
+
+    private static class BadRequest extends Exception {}
+
+    private byte[] fetch(String text, boolean styled) throws Exception {
         URL url = new URL("https://generativelanguage.googleapis.com/v1beta/models/"
                 + "gemini-3.8-flash-lite-tts:generateContent");
         HttpURLConnection c = (HttpURLConnection) url.openConnection();
@@ -124,17 +135,21 @@ class Voice {
         c.setRequestProperty("Content-Type", "application/json");
         c.setRequestProperty("x-goog-api-key", prefs.getString("key", ""));
         c.setDoOutput(true);
+        JSONObject words = new JSONObject().put("text", text);
+        if (styled) words.put("speech_metadata", new JSONObject()
+                .put("style", "sweet, warm, cheerful young woman talking to a close friend"));
         JSONObject body = new JSONObject()
                 .put("contents", new JSONArray().put(new JSONObject().put("role", "user")
-                        .put("parts", new JSONArray().put(new JSONObject().put("text", text)))))
+                        .put("parts", new JSONArray().put(words))))
                 .put("generationConfig", new JSONObject()
                         .put("responseModalities", new JSONArray().put("AUDIO"))
                         .put("speechConfig", new JSONObject().put("voiceConfig", new JSONObject()
                                 .put("prebuiltVoiceConfig", new JSONObject()
-                                        .put("voiceName", prefs.getString("voice", "Kore"))))));
+                                        .put("voiceName", prefs.getString("voice", "Leda"))))));
         try (OutputStream out = c.getOutputStream()) {
             out.write(body.toString().getBytes(StandardCharsets.UTF_8));
         }
+        if (styled && c.getResponseCode() == 400) throw new BadRequest();
         if (c.getResponseCode() >= 400) throw new Exception("TTS " + c.getResponseCode());
         try (Scanner s = new Scanner(c.getInputStream(), "UTF-8").useDelimiter("\\A")) {
             String data = new JSONObject(s.next()).getJSONArray("candidates").getJSONObject(0)

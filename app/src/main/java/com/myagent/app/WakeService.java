@@ -7,6 +7,11 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
+import android.media.AudioFormat;
+import android.media.AudioRecord;
+import android.media.MediaRecorder;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.Build;
 import android.os.IBinder;
 import android.provider.Settings;
@@ -16,21 +21,23 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 import org.vosk.Model;
 import org.vosk.Recognizer;
-import org.vosk.android.RecognitionListener;
-import org.vosk.android.SpeechService;
 import org.vosk.android.StorageService;
 
 import java.util.Locale;
 
 /** Listens on the phone itself (no internet) for "Hi <name>" and then opens the assistant. */
-public class WakeService extends Service implements RecognitionListener {
+public class WakeService extends Service {
     private static final String CHANNEL = "wake", STOP = "stop";
     private static WakeService instance;
     /** True while the assistant screen is in front and needs the mic. */
     private static boolean paused;
 
-    private Model model;
-    private SpeechService mic;
+    private static final String[] HINDI = {"हाय ऋचा", "हे ऋचा", "हेलो ऋचा", "हाय रिचा", "हे रिचा", "हेलो रिचा"};
+
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private Model model, hindiModel;
+    private Thread listener;
+    private volatile boolean listening;
     private boolean destroyed;
 
     static boolean running() { return instance != null; }
@@ -80,40 +87,96 @@ public class WakeService extends Service implements RecognitionListener {
         }
         if (instance == null) {
             instance = this;
-            StorageService.unpack(this, "model-en-in", "model",
-                    loaded -> {
-                        if (destroyed) { loaded.close(); return; }
-                        model = loaded;
-                        update();
-                    },
-                    error -> fail("Wake model load nahi hua"));
+            load("model-en-in", "model", loaded -> {
+                model = loaded;
+                load("model-hi", "model-hi", hindi -> {
+                    hindiModel = hindi;
+                    update();
+                });
+            });
         }
         return START_NOT_STICKY;
+    }
+
+    private void load(String asset, String folder, java.util.function.Consumer<Model> done) {
+        StorageService.unpack(this, asset, folder, loaded -> {
+            if (destroyed) loaded.close();
+            else done.accept(loaded);
+        }, error -> fail("Wake model load nahi hua"));
     }
 
     private void update() {
         if (paused) {
             stopMic();
-        } else if (mic == null && model != null) {
-            try {
-                JSONArray words = new JSONArray();
-                for (String spoken : spokenNames()) {
-                    for (String greeting : GREETINGS) words.put(greeting + spoken);
-                }
-                words.put("[unk]");
-                mic = new SpeechService(new Recognizer(model, 16000f, words.toString()), 16000f);
-                mic.startListening(this);
-            } catch (Exception e) {
-                fail("Mic shuru nahi hua");
-            }
+        } else if (listener == null && model != null && hindiModel != null) {
+            listening = true;
+            listener = new Thread(this::listenLoop);
+            listener.start();
         }
     }
 
+    /** Feeds the same microphone audio to the English and Hindi recognisers. */
+    @SuppressWarnings("MissingPermission")
+    private void listenLoop() {
+        AudioRecord record = null;
+        Recognizer english = null, hindi = null;
+        try {
+            JSONArray words = new JSONArray();
+            for (String spoken : spokenNames()) {
+                for (String greeting : GREETINGS) words.put(greeting + spoken);
+            }
+            words.put("[unk]");
+            english = new Recognizer(model, 16000f, words.toString());
+            if (name().equals("richa")) {
+                JSONArray said = new JSONArray();
+                for (String spoken : HINDI) said.put(spoken);
+                said.put("[unk]");
+                hindi = new Recognizer(hindiModel, 16000f, said.toString());
+            }
+            record = new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, 16000,
+                    AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, 32000);
+            record.startRecording();
+            short[] buffer = new short[3200];
+            while (listening) {
+                int n = record.read(buffer, 0, buffer.length);
+                if (n < 0) throw new IllegalStateException("mic");
+                String heard = feed(english, buffer, n);
+                boolean called = false;
+                for (String spoken : spokenNames()) {
+                    for (String greeting : GREETINGS) called |= heard.contains(greeting + spoken);
+                }
+                if (hindi != null) {
+                    String other = feed(hindi, buffer, n);
+                    for (String spoken : HINDI) called |= other.contains(spoken);
+                }
+                if (called && listening) {
+                    main.post(this::woke);
+                    break;
+                }
+            }
+        } catch (Exception e) {
+            main.post(() -> fail("Mic shuru nahi hua"));
+        } finally {
+            if (record != null) record.release();
+            if (english != null) english.close();
+            if (hindi != null) hindi.close();
+        }
+    }
+
+    private static String feed(Recognizer r, short[] buffer, int n) throws Exception {
+        return r.acceptWaveForm(buffer, n) ? new JSONObject(r.getResult()).optString("text")
+                : new JSONObject(r.getPartialResult()).optString("partial");
+    }
+
     private void stopMic() {
-        if (mic == null) return;
-        mic.stop();
-        mic.shutdown();
-        mic = null;
+        listening = false;
+        if (listener == null) return;
+        try {
+            listener.join(1000);
+        } catch (InterruptedException ignored) {
+            Thread.currentThread().interrupt();
+        }
+        listener = null;
     }
 
     private void fail(String why) {
@@ -121,41 +184,22 @@ public class WakeService extends Service implements RecognitionListener {
         stopSelf();
     }
 
-    @Override public void onResult(String hypothesis) { check(hypothesis, "text"); }
-
-    // Reacting to the partial result wakes her without waiting for silence.
-    @Override public void onPartialResult(String hypothesis) { check(hypothesis, "partial"); }
-
-    private void check(String hypothesis, String field) {
-        if (mic == null) return;
-        String heard;
-        try {
-            heard = new JSONObject(hypothesis).optString(field);
-        } catch (Exception e) {
-            return;
-        }
-        boolean called = false;
-        for (String spoken : spokenNames()) {
-            for (String greeting : GREETINGS) called |= heard.contains(greeting + spoken);
-        }
-        if (!called) return;
-        if (!Settings.canDrawOverlays(this)) return;
+    private void woke() {
+        if (destroyed || paused) return;
         stopMic();
+        if (!Settings.canDrawOverlays(this)) return;
         startActivity(new Intent(this, MainActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 .putExtra("wake", true));
         // If the screen did not open (phone locked), start listening again.
-        new android.os.Handler(getMainLooper()).postDelayed(() -> { if (!destroyed) update(); }, 4000);
+        main.postDelayed(() -> { if (!destroyed) update(); }, 4000);
     }
-
-    @Override public void onFinalResult(String hypothesis) {}
-    @Override public void onTimeout() {}
-    @Override public void onError(Exception e) { fail("Wake word band ho gaya"); }
 
     @Override public void onDestroy() {
         destroyed = true;
         stopMic();
         if (model != null) model.close();
+        if (hindiModel != null) hindiModel.close();
         instance = null;
         super.onDestroy();
     }

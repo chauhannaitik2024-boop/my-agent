@@ -57,7 +57,11 @@ public class MainActivity extends Activity {
     private Voice voice;
     private Agent agent;
     private Uri photo;
-    private final List<String> history = new ArrayList<>();
+    private final TextView[] tabs = new TextView[4];
+    private View[] pages;
+    private int current, misses;
+    private LinearLayout messages;
+    private ScrollView chatScroll;
     private boolean busy, visible, woken;
     /** True while hands-free conversation is on. */
     private boolean conversation;
@@ -114,14 +118,9 @@ public class MainActivity extends Activity {
         clock.setTypeface(Typeface.MONOSPACE);
         clock.start();
         top.addView(clock);
-        TextView menu = text(26, WHITE);
-        menu.setText("  \u22EE");
-        menu.setContentDescription("Menu");
-        menu.setOnClickListener(v -> showMenu());
-        top.addView(menu);
         root.addView(top);
 
-        transcript = pill("", this::showHistory);
+        transcript = pill("", () -> show(1));
         transcript.setSingleLine();
         transcript.setEllipsize(TextUtils.TruncateAt.END);
         root.addView(transcript, spaced(-1, 10));
@@ -160,15 +159,156 @@ public class MainActivity extends Activity {
         round(bar, "\u2715", "End", 0xFFE5446D, this::end);
         root.addView(bar, spaced(-1, 14));
 
+        pages = new View[]{root, chatPage(), skillsPage(), column()};
+        FrameLayout body = new FrameLayout(this);
+        for (View page : pages) body.addView(page);
+
+        LinearLayout shell = column();
+        shell.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0xFF0A2630, 0xFF06171F, 0xFF020A0E}));
+        shell.addView(body, new LinearLayout.LayoutParams(-1, 0, 1));
+        LinearLayout nav = new LinearLayout(this);
+        nav.setBackgroundColor(0xFF03131A);
+        nav.setPadding(0, dp(6), 0, dp(6));
+        String[] names = {"\uD83C\uDFE0\nHome", "\uD83D\uDCAC\nChat", "\u2728\nSkills", "\u2699\nSettings"};
+        for (int i = 0; i < names.length; i++) {
+            int page = i;
+            TextView t = text(12, WHITE);
+            t.setText(names[i]);
+            t.setGravity(Gravity.CENTER);
+            t.setPadding(0, dp(6), 0, dp(6));
+            t.setOnClickListener(v -> show(page));
+            tabs[i] = t;
+            nav.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+        }
+        shell.addView(nav);
+
         FrameLayout screen = new FrameLayout(this);
-        screen.addView(root);
+        screen.addView(shell);
         pocket = pocketCover();
         screen.addView(pocket);
+        screen.addView(splash());
         setContentView(screen);
 
         showSound();
-        state(OrbView.IDLE, "Orb dabao aur bolo");
-        add("Namaste! Main " + name() + " hoon.");
+        show(0);
+        state(OrbView.IDLE, "Mujhe tap karo aur bolo");
+        add(name() + ": Hii! Main " + name() + " hoon. Batao, kya karun?");
+    }
+
+    private void show(int page) {
+        current = page;
+        if (page == 3) fillSettings((LinearLayout) pages[3]);
+        for (int i = 0; i < pages.length; i++) {
+            pages[i].setVisibility(i == page ? View.VISIBLE : View.GONE);
+            tabs[i].setAlpha(i == page ? 1f : 0.45f);
+            tabs[i].setBackground(i == page ? shape(0x3322C8FF, 18) : null);
+        }
+        if (page == 1) chatScroll.post(() -> chatScroll.fullScroll(ScrollView.FOCUS_DOWN));
+    }
+
+    @Override public void onBackPressed() {
+        if (pocket.getVisibility() == View.VISIBLE) return;
+        if (current != 0) show(0);
+        else super.onBackPressed();
+    }
+
+    private View splash() {
+        LinearLayout cover = column();
+        cover.setGravity(Gravity.CENTER);
+        cover.setBackgroundColor(0xFF04141C);
+        OrbView face = new OrbView(this);
+        cover.addView(face, new LinearLayout.LayoutParams(dp(260), dp(260)));
+        TextView hello = text(30, WHITE);
+        hello.setText(name().toUpperCase(Locale.ROOT));
+        hello.setLetterSpacing(0.4f);
+        hello.setGravity(Gravity.CENTER);
+        cover.addView(hello);
+        cover.animate().alpha(0f).setStartDelay(1100).setDuration(400)
+                .withEndAction(() -> cover.setVisibility(View.GONE));
+        return cover;
+    }
+
+    private TextView heading(String label) {
+        TextView t = text(24, WHITE);
+        t.setText(label);
+        t.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
+        t.setPadding(0, dp(8), 0, dp(10));
+        return t;
+    }
+
+    private View chatPage() {
+        LinearLayout page = column();
+        page.setPadding(dp(16), dp(12), dp(16), dp(8));
+        page.addView(heading("Chat"));
+        messages = column();
+        chatScroll = new ScrollView(this);
+        chatScroll.addView(messages);
+        page.addView(chatScroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        LinearLayout bar = new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        EditText box = new EditText(this);
+        box.setHint("Message likho...");
+        box.setTextColor(WHITE);
+        box.setHintTextColor(DIM);
+        box.setBackground(shape(0x22FFFFFF, 24));
+        box.setPadding(dp(18), dp(12), dp(18), dp(12));
+        bar.addView(box, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView send = pill("\u27A4", () -> {
+            command(box.getText().toString());
+            box.setText("");
+        });
+        bar.addView(send);
+        page.addView(bar);
+        return page;
+    }
+
+    /** A short note of what she can do; tapping a row tries it. */
+    private View skillsPage() {
+        LinearLayout list = column();
+        list.setPadding(dp(16), dp(12), dp(16), dp(16));
+        list.addView(heading("Main kya kar sakti hoon"));
+        String[][] skills = {
+                {"\uD83C\uDFB5", "Gaana chalao", "Arijit Singh ke gaane chalao"},
+                {"\u25B6", "YouTube par dhundo", "YouTube par cricket highlights dikhao"},
+                {"\u23EF", "Play / pause", "music play pause karo"},
+                {"\uD83D\uDD26", "Torch", "torch on karo"},
+                {"\u23F1", "Timer", "5 minute ka timer lagao"},
+                {"\u23F0", "Alarm", "subah 7 baje ka alarm lagao"},
+                {"\uD83C\uDF26", "Mausam", "aaj ka mausam batao"},
+                {"\uD83D\uDCF0", "News", "aaj ki badi khabrein batao"},
+                {"\uD83D\uDD0B", "Battery", "battery kitni hai"},
+                {"\uD83D\uDCF7", "Camera", "camera kholo"},
+                {"\uD83D\uDCF6", "Wi-Fi settings", "wifi settings kholo"}};
+        for (String[] skill : skills) {
+            list.addView(card(skill[0] + "  " + skill[1], "\u201C" + skill[2] + "\u201D", () -> {
+                show(0);
+                command(skill[2]);
+            }));
+        }
+        list.addView(card("\uD83C\uDF0D  Meri Duniya", "Aaj ki teen cheezein", () -> {
+            show(0);
+            work(agent::myWorld);
+        }));
+        list.addView(card("\uD83D\uDCDE  Call / WhatsApp / SMS", "Bolo: \u201CMummy ko call lagao\u201D", () -> show(0)));
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(list);
+        return scroll;
+    }
+
+    private View card(String title, String detail, Runnable action) {
+        LinearLayout c = column();
+        c.setBackground(shape(0x1A22C8FF, 18));
+        c.setPadding(dp(16), dp(12), dp(16), dp(12));
+        TextView head = text(16, WHITE);
+        head.setText(title);
+        c.addView(head);
+        TextView small = text(12, DIM);
+        small.setText(detail);
+        c.addView(small);
+        c.setOnClickListener(v -> action.run());
+        c.setLayoutParams(spaced(-1, 8));
+        return c;
     }
 
     // ---- small view helpers ----
@@ -269,26 +409,23 @@ public class MainActivity extends Activity {
         else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
 
-    private void idle() { state(OrbView.IDLE, "Orb dabao aur bolo"); }
+    private void idle() { state(OrbView.IDLE, "Mujhe tap karo aur bolo"); }
 
     private void add(String line) {
-        history.add(line);
-        if (history.size() > 60) history.remove(0);
         transcript.setText("\uD83D\uDCAC " + line + "  \u25BE");
-    }
-
-    private void showHistory() {
-        TextView all = text(15, WHITE);
-        all.setText(TextUtils.join("\n\n", history));
-        all.setPadding(dp(20), dp(12), dp(20), dp(12));
-        all.setTextIsSelectable(true);
-        ScrollView scroll = new ScrollView(this);
-        scroll.addView(all);
-        new AlertDialog.Builder(this).setTitle("Baatcheet").setView(scroll)
-                .setPositiveButton("Band karo", null)
-                .setNeutralButton("Type karo", (d, w) -> typeCommand())
-                .show();
-        scroll.post(() -> scroll.fullScroll(ScrollView.FOCUS_DOWN));
+        boolean mine = line.startsWith("Aap:");
+        String said = line.substring(line.indexOf(':') + 1).trim();
+        TextView bubble = text(15, WHITE);
+        bubble.setText(said.isEmpty() ? line : said);
+        bubble.setTextIsSelectable(true);
+        bubble.setBackground(shape(mine ? 0x88344CC8 : 0x99101A38, 20));
+        bubble.setPadding(dp(14), dp(10), dp(14), dp(10));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        lp.gravity = mine ? Gravity.END : Gravity.START;
+        lp.setMargins(mine ? dp(48) : 0, dp(4), mine ? 0 : dp(48), dp(4));
+        messages.addView(bubble, lp);
+        if (messages.getChildCount() > 60) messages.removeViewAt(0);
+        chatScroll.post(() -> chatScroll.fullScroll(ScrollView.FOCUS_DOWN));
     }
 
     private void showSound() {
@@ -328,7 +465,7 @@ public class MainActivity extends Activity {
 
     private void minimize() {
         if (!WakeService.running()) {
-            add("Minimize ke liye pehle menu (\u22EE) se Hi " + name() + " on karo.");
+            add("Minimize ke liye pehle Settings mein Hi " + name() + " on karo.");
             return;
         }
         background = true;
@@ -401,16 +538,27 @@ public class MainActivity extends Activity {
                 ArrayList<String> words = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                 if (words == null || words.isEmpty()) { onError(SpeechRecognizer.ERROR_NO_MATCH); return; }
                 String heard = words.get(0).trim();
+                misses = 0;
                 if (heard.equalsIgnoreCase("stop") || heard.equals("बंद करो") || heard.equals("रुको")) {
                     onError(SpeechRecognizer.ERROR_CLIENT);
                 } else {
                     command(heard);
                 }
             }
-            // Silence or an error ends hands-free mode, so the mic never loops on its own.
+            // Try a couple more times before giving up, so one missed word does not end the talk.
             @Override public void onError(int error) {
+                boolean retry = error == SpeechRecognizer.ERROR_NO_MATCH
+                        || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
+                        || error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY;
+                if (retry && conversation && misses++ < 2) {
+                    orb.postDelayed(() -> {
+                        if (conversation && !busy && (visible || background)) listen();
+                    }, 500);
+                    return;
+                }
+                misses = 0;
                 conversation = false;
-                stopListening("Orb dabao aur bolo");
+                stopListening("Mujhe tap karo aur bolo");
                 if (background) {
                     background = false;
                     WakeService.setPaused(false);
@@ -508,42 +656,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    // ---- menu ----
-
-    private void showMenu() {
-        List<String> items = new ArrayList<>();
-        List<Runnable> actions = new ArrayList<>();
-        items.add(WakeService.running() ? "\u25CF Hi " + name() + " band karo" : "\u25CB Hi " + name() + " on karo");
-        actions.add(this::toggleWake);
-        items.add("\u2328 Type karke poocho");
-        actions.add(this::typeCommand);
-        items.add("\uD83C\uDF0D Meri Duniya");
-        actions.add(() -> work(agent::myWorld));
-        items.add("\uD83C\uDFAD Character");
-        actions.add(this::pickCharacter);
-        items.add("\uD83E\uDDE0 Memory");
-        actions.add(this::showMemory);
-        items.add("\u26A1 Quick commands");
-        actions.add(this::showQuick);
-        items.add("\u2699 Settings");
-        actions.add(this::showSettings);
-        if (hasScreenService()) {
-            items.add("\u267F Screen control on karo");
-            actions.add(() -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
-        }
-        new AlertDialog.Builder(this)
-                .setItems(items.toArray(new String[0]), (d, which) -> actions.get(which).run())
-                .show();
-    }
-
-    private void showQuick() {
-        String[] labels = {"Torch on", "Torch off", "5 minute timer", "Naye gaane", "Play / Pause",
-                "Agla gaana", "Battery", "Aaj ka mausam"};
-        String[] commands = {"torch on karo", "torch band karo", "5 minute ka timer lagao",
-                "YouTube par naye hindi gaane dikhao", "music play pause karo", "agla gaana",
-                "battery kitni hai", "aaj ka mausam batao"};
-        new AlertDialog.Builder(this).setItems(labels, (d, which) -> command(commands[which])).show();
-    }
+    // ---- settings ----
 
     private void pickCharacter() {
         new AlertDialog.Builder(this)
@@ -570,47 +683,64 @@ public class MainActivity extends Activity {
     }
 
     private void showSettings() {
+        if (current != 3) show(3);
+    }
+
+    private void fillSettings(LinearLayout page) {
+        page.removeAllViews();
         LinearLayout box = column();
-        box.setPadding(dp(24), dp(8), dp(24), 0);
+        box.setPadding(dp(16), dp(12), dp(16), dp(16));
+        box.addView(heading("Settings"));
+        box.addView(card((WakeService.running() ? "\u25CF" : "\u25CB") + "  Hi " + name(),
+                WakeService.running() ? "On hai. Band karne ke liye tap karo" : "Aawaz se jagane ke liye tap karo",
+                () -> { toggleWake(); orb.postDelayed(() -> { if (current == 3) show(3); }, 300); }));
+        box.addView(card("\uD83C\uDFAD  Character", "Andaaz badlo", this::pickCharacter));
+        box.addView(card("\uD83E\uDDE0  Memory", "Mujhe kya yaad hai", this::showMemory));
+        if (hasScreenService()) box.addView(card("\u267F  Screen control", "Accessibility on karo",
+                () -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))));
         EditText key = field(box, "Gemini API key", prefs.getString("key", ""));
         key.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         EditText model = field(box, "Model", prefs.getString("model", DEFAULT_MODEL));
         EditText name = field(box, "Assistant ka naam", name());
         EditText style = field(box, "Personality (jaise: mazakiya)", prefs.getString("style", ""));
-        EditText voiceName = field(box, "Awaaz: Kore, Puck, Aoede, Charon", prefs.getString("voice", "Kore"));
+        EditText voiceName = field(box, "Awaaz: Leda, Aoede, Kore, Zephyr", prefs.getString("voice", "Leda"));
         CheckBox natural = new CheckBox(this);
-        natural.setText("Natural awaaz (Gemini, free limit kam hai)");
+        natural.setText("Meethi natural awaaz (Gemini, free limit kam hai)");
+        natural.setTextColor(WHITE);
         natural.setChecked(prefs.getBoolean("natural", true));
         box.addView(natural);
+        box.addView(pill("Save", () -> {
+            String n = name.getText().toString().trim();
+            prefs.edit()
+                    .putString("key", key.getText().toString().trim())
+                    .putString("model", model.getText().toString().trim())
+                    .putString("name", n.isEmpty() ? DEFAULT_NAME : n)
+                    .putString("style", style.getText().toString().trim())
+                    .putString("voice", voiceName.getText().toString().trim())
+                    .putBoolean("natural", natural.isChecked()).apply();
+            // Restart so a new name becomes the new wake phrase.
+            if (WakeService.running()) {
+                stopService(new Intent(this, WakeService.class));
+                orb.postDelayed(this::startWake, 500);
+            }
+            show(0);
+            idle();
+        }), spaced(-1, 12));
         ScrollView scroll = new ScrollView(this);
         scroll.addView(box);
-        new AlertDialog.Builder(this)
-                .setTitle("Settings")
-                .setView(scroll)
-                .setPositiveButton("Save", (d, w) -> {
-                    String n = name.getText().toString().trim();
-                    prefs.edit()
-                            .putString("key", key.getText().toString().trim())
-                            .putString("model", model.getText().toString().trim())
-                            .putString("name", n.isEmpty() ? DEFAULT_NAME : n)
-                            .putString("style", style.getText().toString().trim())
-                            .putString("voice", voiceName.getText().toString().trim())
-                            .putBoolean("natural", natural.isChecked()).apply();
-                    idle();
-                    // Restart so a new name becomes the new wake phrase.
-                    if (WakeService.running()) {
-                        stopService(new Intent(this, WakeService.class));
-                        orb.postDelayed(this::startWake, 500);
-                    }
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
+        page.addView(scroll);
     }
 
     private EditText field(LinearLayout box, String hint, String value) {
         EditText e = new EditText(this);
         e.setHint(hint);
         e.setText(value);
+        e.setTextColor(WHITE);
+        e.setHintTextColor(DIM);
+        TextView label = text(12, DIM);
+        label.setText(hint);
+        label.setPadding(0, dp(12), 0, 0);
+        box.addView(label);
         box.addView(e);
         return e;
     }
@@ -690,7 +820,7 @@ public class MainActivity extends Activity {
                 conversation = true;
                 voice.stop();
                 // Greet first; listening starts when the greeting ends.
-                if (prefs.getBoolean("sound", true)) voice.speak("Haan, boliye");
+                if (prefs.getBoolean("sound", true)) voice.speak("Hii, bolo na!");
                 else listen();
             }, 300);
         }
@@ -702,7 +832,7 @@ public class MainActivity extends Activity {
         visible = false;
         if (!busy && !background) {
             conversation = false;
-            stopListening("Orb dabao aur bolo");
+            stopListening("Mujhe tap karo aur bolo");
         }
     }
 
