@@ -18,6 +18,14 @@ class OrbView extends View {
     private final Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF box = new RectF();
     private int state = IDLE;
+    /** Idle colour for each character. */
+    private static final int[] THEMES = {0xFF2F7BFF, 0xFFFFB020, 0xFFFF4FA3, 0xFF9BFF4F};
+    private int theme;
+
+    void setTheme(int character) {
+        theme = Math.max(0, Math.min(THEMES.length - 1, character));
+        invalidate();
+    }
 
     OrbView(Context c) {
         super(c);
@@ -32,7 +40,7 @@ class OrbView extends View {
         double t = SystemClock.uptimeMillis() / 1000.0;
         double speed = state == IDLE ? 1.5 : state == THINKING ? 4 : 7;
         float pulse = (float) (1 + (state == IDLE ? 0.03 : 0.08) * Math.sin(t * speed));
-        int color = COLORS[state];
+        int color = state == IDLE ? THEMES[theme] : COLORS[state];
 
         glow.setShader(new RadialGradient(cx, cy, r * pulse,
                 new int[]{0xFFFFFFFF, color, color & 0x00FFFFFF}, new float[]{0f, 0.35f, 1f},

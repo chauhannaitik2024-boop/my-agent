@@ -65,6 +65,10 @@ class Agent {
         + "{\"type\":\"calendar\",\"title\":\"...\",\"start\":\"2027-01-31T17:00\"}\n"
         + "{\"type\":\"media\",\"key\":\"play_pause\"|\"next\"|\"previous\"}\n"
         + "{\"type\":\"share\",\"text\":\"...\"}  {\"type\":\"copy\",\"text\":\"...\"}\n"
+        + "{\"type\":\"ask_web\",\"query\":\"...\"}  (news, weather, scores, prices or anything current; "
+        + "the answer is spoken for you)\n"
+        + "When the user tells you something lasting about themselves (name, likes, people, plans), "
+        + "add a remember action on your own. Never remember passwords, OTPs, card or ID numbers.\n"
         + "{\"type\":\"camera\"}  {\"type\":\"settings\",\"panel\":\"wifi\"|\"bluetooth\"|\"display\"}\n"
         + "{\"type\":\"tap\",\"text\":\"exact label seen on screen\"}\n"
         + "{\"type\":\"type\",\"text\":\"...\"}\n"
@@ -140,12 +144,47 @@ class Agent {
         }
     }
 
+    /** Three short items for today, based on what the user has asked to be remembered. */
+    void myWorld() {
+        try {
+            SharedPreferences prefs = app.getSharedPreferences("agent", Context.MODE_PRIVATE);
+            String found = searchWeb(prefs, "Give me exactly three short, numbered items for today that would "
+                    + "interest this person, then one line of summary. Notes about them: "
+                    + prefs.getString("notes", "none yet; they live in India"));
+            past.add(new String[]{"Aaj ki meri duniya", found});
+            if (past.size() > 8) past.remove(0);
+            listener.say(found);
+        } catch (Exception e) {
+            listener.say("Error: " + e.getMessage());
+        }
+    }
+
+    /** A Gemini answer grounded in Google Search. */
+    private String searchWeb(SharedPreferences prefs, String query) throws Exception {
+        JSONObject body = new JSONObject()
+                .put("contents", new JSONArray().put(message("user", "Today is " + new java.util.Date()
+                        + ". Answer in short Hinglish (Roman script), plain text, no markdown.\n" + query)))
+                .put("tools", new JSONArray().put(new JSONObject().put("google_search", new JSONObject())));
+        return generate(prefs, body);
+    }
+
     private static JSONObject message(String role, String text) throws Exception {
         return new JSONObject().put("role", role)
                 .put("parts", new JSONArray().put(new JSONObject().put("text", text)));
     }
 
     private String ask(SharedPreferences prefs, JSONArray history) throws Exception {
+        JSONObject body = new JSONObject()
+                .put("systemInstruction", new JSONObject().put("parts",
+                        new JSONArray().put(new JSONObject().put("text", PROMPT
+                                + "\nYour name is " + prefs.getString("name", MainActivity.DEFAULT_NAME)
+                                + ". " + Characters.prompt(prefs)))))
+                .put("contents", history)
+                .put("generationConfig", new JSONObject().put("responseMimeType", "application/json"));
+        return generate(prefs, body);
+    }
+
+    private String generate(SharedPreferences prefs, JSONObject body) throws Exception {
         String model = prefs.getString("model", MainActivity.DEFAULT_MODEL);
         URL url = new URL("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent");
         HttpURLConnection c = (HttpURLConnection) url.openConnection();
@@ -155,14 +194,6 @@ class Agent {
         c.setRequestProperty("Content-Type", "application/json");
         c.setRequestProperty("x-goog-api-key", prefs.getString("key", ""));
         c.setDoOutput(true);
-        JSONObject body = new JSONObject()
-                .put("systemInstruction", new JSONObject().put("parts",
-                        new JSONArray().put(new JSONObject().put("text", PROMPT
-                                + "\nYour name is " + prefs.getString("name", MainActivity.DEFAULT_NAME)
-                                + ". You are a warm, lively companion who also chats, not only runs tasks. "
-                                + "Speaking style the user asked for: " + prefs.getString("style", "friendly")))))
-                .put("contents", history)
-                .put("generationConfig", new JSONObject().put("responseMimeType", "application/json"));
         try (OutputStream out = c.getOutputStream()) {
             out.write(body.toString().getBytes(StandardCharsets.UTF_8));
         }
@@ -178,8 +209,11 @@ class Agent {
             String why = new JSONObject(text).getJSONObject("error").optString("message");
             throw new Exception("Gemini " + code + ": " + why);
         }
-        return new JSONObject(text).getJSONArray("candidates").getJSONObject(0)
-                .getJSONObject("content").getJSONArray("parts").getJSONObject(0).getString("text");
+        JSONArray parts = new JSONObject(text).getJSONArray("candidates").getJSONObject(0)
+                .getJSONObject("content").getJSONArray("parts");
+        StringBuilder answer = new StringBuilder();
+        for (int i = 0; i < parts.length(); i++) answer.append(parts.getJSONObject(i).optString("text"));
+        return answer.toString();
     }
 
     private String perform(JSONObject a, SharedPreferences prefs, boolean afterScreenRead) throws Exception {
@@ -276,6 +310,13 @@ class Agent {
                         .putExtra(CalendarContract.Events.TITLE, a.getString("title"))
                         .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, begin)
                         .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, begin + 3600000));
+            }
+            case "ask_web": {
+                String found = searchWeb(prefs, a.getString("query"));
+                listener.say(found);
+                past.add(new String[]{"(web) " + a.getString("query"), found});
+                if (past.size() > 8) past.remove(0);
+                return "ok";
             }
             case "media": {
                 String key = a.getString("key");

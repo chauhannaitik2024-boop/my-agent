@@ -85,6 +85,7 @@ public class MainActivity extends Activity {
 
         orb = new OrbView(this);
         orb.setContentDescription("Baat shuru ya band karo");
+        orb.setTheme(prefs.getInt("character", 0));
         orb.setOnClickListener(v -> toggle());
         root.addView(orb, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 4));
 
@@ -100,6 +101,9 @@ public class MainActivity extends Activity {
         root.addView(scroll, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 4));
 
         LinearLayout chips = new LinearLayout(this);
+        chips.addView(chip("\uD83C\uDF0D Meri Duniya", this::myWorld));
+        chips.addView(chip("\uD83C\uDFAD Character", this::pickCharacter));
+        chips.addView(chip("\uD83E\uDDE0 Memory", this::showMemory));
         for (String[] quick : new String[][]{
                 {"\uD83D\uDD26 Torch", "torch on karo"}, {"Torch off", "torch band karo"},
                 {"\u23F1 Timer", "5 minute ka timer lagao"}, {"\uD83C\uDFB5 Gaane", "YouTube par naye hindi gaane dikhao"},
@@ -194,6 +198,43 @@ public class MainActivity extends Activity {
     @Override protected void onStop() {
         super.onStop();
         WakeService.setPaused(false);
+    }
+
+    private void myWorld() {
+        if (busy) return;
+        if (prefs.getString("key", "").isEmpty()) { showSettings(); return; }
+        busy = true;
+        conversation = false;
+        voice.stop();
+        stopListening("Aapki duniya la raha hoon");
+        orb.setState(OrbView.THINKING);
+        new Thread(() -> {
+            agent.myWorld();
+            runOnUiThread(() -> { busy = false; next(); });
+        }).start();
+    }
+
+    private void pickCharacter() {
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Character chuno")
+                .setSingleChoiceItems(Characters.NAMES, prefs.getInt("character", 0), (d, which) -> {
+                    prefs.edit().putInt("character", which).apply();
+                    orb.setTheme(which);
+                    d.dismiss();
+                    add(false, Characters.NAMES[which] + " mode on.");
+                    if (which == 3) showSettings();
+                })
+                .show();
+    }
+
+    private void showMemory() {
+        String notes = prefs.getString("notes", "");
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Mujhe yaad hai")
+                .setMessage(notes.isEmpty() ? "Abhi kuch nahi. Apne baare mein batao." : notes)
+                .setPositiveButton("Theek hai", null)
+                .setNegativeButton("Sab bhool jao", (d, w) -> prefs.edit().remove("notes").apply())
+                .show();
     }
 
     private int dp(int value) {
