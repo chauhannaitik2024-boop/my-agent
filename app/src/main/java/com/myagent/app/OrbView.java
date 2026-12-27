@@ -4,31 +4,32 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffXfermode;
 import android.graphics.RadialGradient;
-import android.graphics.RectF;
 import android.graphics.Shader;
-import android.graphics.SweepGradient;
 import android.os.SystemClock;
 import android.view.View;
 
-/** The holographic core: colour, speed and wave height show what the assistant is doing. */
+/** A living flame of light inside a ticked dial. It flares with the voice. */
 class OrbView extends View {
     static final int IDLE = 0, LISTENING = 1, THINKING = 2, SPEAKING = 3;
-    private static final int[] COLORS = {0xFF2F7BFF, 0xFF22E6A8, 0xFFB56CFF, 0xFF22D3EE};
-    /** Idle colour for each character. */
-    private static final int[] THEMES = {0xFF22C8FF, 0xFFFFB020, 0xFFFF4FA3, 0xFF9BFF4F};
+    /** Main colour for each character. */
+    static final int[] THEMES = {0xFF22C8FF, 0xFFFFB020, 0xFFFF4FA3, 0xFF9BFF4F};
 
-    private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final RectF box = new RectF();
+    private final Paint glow = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint wisp = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint tick = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
     private int state = IDLE, theme;
-    private float level, shown;
+    private float level, shown, phase;
+    private long last;
 
     OrbView(Context c) {
         super(c);
-        stroke.setStyle(Paint.Style.STROKE);
-        stroke.setStrokeCap(Paint.Cap.ROUND);
+        wisp.setStyle(Paint.Style.STROKE);
+        wisp.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.ADD));
+        tick.setStrokeCap(Paint.Cap.ROUND);
     }
 
     void setState(int s) { state = s; level = 0; invalidate(); }
@@ -42,81 +43,70 @@ class OrbView extends View {
     void setLevel(float rms) { level = Math.max(0, Math.min(1, rms / 10f)); }
 
     @Override protected void onDraw(Canvas canvas) {
+        long now = SystemClock.uptimeMillis();
+        float dt = last == 0 ? 0 : Math.min(0.1f, (now - last) / 1000f);
+        last = now;
+        phase += dt * (state == IDLE ? 1f : state == THINKING ? 3f : 2f);
+        shown += (level - shown) * 0.3f;
+        float energy = state == LISTENING ? 0.25f + shown
+                : state == SPEAKING ? 0.65f + 0.35f * (float) Math.sin(phase * 6)
+                : state == THINKING ? 0.45f : 0.15f;
+
         float cx = getWidth() / 2f, cy = getHeight() / 2f;
-        float r = Math.min(cx, cy) * 0.94f;
-        float t = (SystemClock.uptimeMillis() % 1000000) / 1000f;
-        float speed = state == IDLE ? 1f : state == THINKING ? 3.5f : 2.2f;
-        shown += (level - shown) * 0.35f;
-        float energy = state == LISTENING ? 0.15f + shown : state == SPEAKING ? 0.6f
-                : state == THINKING ? 0.35f : 0.08f;
-        int color = state == IDLE ? THEMES[theme] : COLORS[state];
-        int clear = color & 0x00FFFFFF;
+        float r = Math.min(cx, cy) * 0.96f;
+        int color = THEMES[theme];
+        int rgb = color & 0x00FFFFFF;
 
-        // Soft halo.
-        fill.setShader(new RadialGradient(cx, cy, r, new int[]{clear | 0x66000000, clear | 0x22000000, clear},
-                new float[]{0f, 0.6f, 1f}, Shader.TileMode.CLAMP));
-        canvas.drawCircle(cx, cy, r, fill);
+        glow.setShader(new RadialGradient(cx, cy, r,
+                new int[]{rgb | 0x88000000, rgb | 0x33000000, rgb}, new float[]{0f, 0.65f, 1f},
+                Shader.TileMode.CLAMP));
+        canvas.drawCircle(cx, cy, r, glow);
 
-        // Dial ticks.
-        stroke.setColor(color);
-        stroke.setStrokeWidth(r * 0.008f);
-        for (int i = 0; i < 90; i++) {
-            double a = Math.toRadians(i * 4 + t * 4 * speed);
-            float inner = r * (i % 5 == 0 ? 0.9f : 0.94f);
-            stroke.setAlpha(i % 5 == 0 ? 220 : 90);
-            canvas.drawLine(cx + (float) Math.cos(a) * inner, cy + (float) Math.sin(a) * inner,
-                    cx + (float) Math.cos(a) * r * 0.97f, cy + (float) Math.sin(a) * r * 0.97f, stroke);
-        }
-
-        // Radar sweep.
-        canvas.save();
-        canvas.rotate((t * 70 * speed) % 360, cx, cy);
-        fill.setShader(new SweepGradient(cx, cy, new int[]{clear, clear | 0x55000000}, new float[]{0.7f, 1f}));
-        canvas.drawCircle(cx, cy, r * 0.86f, fill);
-        canvas.restore();
-
-        // Broken rings turning against each other.
-        stroke.setAlpha(255);
-        for (int i = 0; i < 4; i++) {
-            float rr = r * (0.84f - i * 0.1f);
-            box.set(cx - rr, cy - rr, cx + rr, cy + rr);
-            stroke.setStrokeWidth(r * (i % 2 == 0 ? 0.022f : 0.008f));
-            float start = (t * speed * (25 + i * 12) * (i % 2 == 0 ? 1 : -1) + i * 70) % 360;
-            canvas.drawArc(box, start, 80, false, stroke);
-            canvas.drawArc(box, start + 130, 35, false, stroke);
-            canvas.drawArc(box, start + 210, 100, false, stroke);
-        }
-
-        // Voice wave around the core.
-        stroke.setStrokeWidth(r * 0.014f);
-        for (int i = 0; i < 64; i++) {
-            double a = Math.PI * 2 * i / 64;
-            float wave = (float) Math.abs(Math.sin(i * 0.7 + t * 9) * Math.sin(i * 0.23 - t * 5));
-            float from = r * 0.36f, to = from + r * 0.2f * energy * (0.25f + wave);
+        // Dial: fine ticks and a thin ring.
+        tick.setColor(color);
+        tick.setStyle(Paint.Style.STROKE);
+        tick.setStrokeWidth(r * 0.004f);
+        tick.setAlpha(110);
+        canvas.drawCircle(cx, cy, r * 0.84f, tick);
+        for (int i = 0; i < 60; i++) {
+            double a = Math.PI * 2 * i / 60 + phase * 0.08;
+            boolean major = i % 5 == 0;
+            float from = r * 0.89f, to = r * (major ? 0.97f : 0.93f);
+            tick.setStrokeWidth(r * (major ? 0.012f : 0.006f));
+            tick.setAlpha(major ? 230 : 110);
             canvas.drawLine(cx + (float) Math.cos(a) * from, cy + (float) Math.sin(a) * from,
-                    cx + (float) Math.cos(a) * to, cy + (float) Math.sin(a) * to, stroke);
+                    cx + (float) Math.cos(a) * to, cy + (float) Math.sin(a) * to, tick);
         }
 
-        // Glowing core with two hexagons.
-        float core = r * 0.3f * (1 + 0.05f * (float) Math.sin(t * 2 * speed) + 0.1f * shown);
-        fill.setShader(new RadialGradient(cx, cy, core, new int[]{0xFFFFFFFF, color, clear},
-                new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP));
-        canvas.drawCircle(cx, cy, core, fill);
-        stroke.setColor(0xFFFFFFFF);
-        stroke.setStrokeWidth(r * 0.006f);
-        stroke.setAlpha(150);
-        for (int k = 0; k < 2; k++) {
+        // Flame: layered wavy strands rising from the core.
+        for (int s = 0; s < 14; s++) {
+            float side = (s - 6.5f) / 6.5f;
             path.reset();
-            float spin = t * speed * (k == 0 ? 0.5f : -0.8f);
-            float hr = r * (0.2f - k * 0.07f);
-            for (int i = 0; i <= 6; i++) {
-                double a = spin + Math.PI / 3 * i;
-                float x = cx + (float) Math.cos(a) * hr, y = cy + (float) Math.sin(a) * hr;
+            for (int i = 0; i <= 28; i++) {
+                float u = i / 28f;
+                float width = (float) Math.sin(Math.PI * Math.min(1, u * 0.9f + 0.05f)) * r * 0.46f * (1 - u * 0.45f);
+                float sway = (float) Math.sin(u * 5.5 - phase * 2.2 + s * 0.55) * r * (0.04f + 0.09f * energy) * u;
+                float x = cx + side * width + sway + u * u * r * 0.16f;
+                float y = cy + r * 0.52f - u * r * (1.02f + 0.1f * energy * (float) Math.sin(phase * 3 + s));
                 if (i == 0) path.moveTo(x, y);
                 else path.lineTo(x, y);
             }
-            canvas.drawPath(path, stroke);
+            float bright = 1 - Math.abs(side);
+            wisp.setColor(color);
+            wisp.setAlpha((int) (28 + 45 * bright));
+            wisp.setStrokeWidth(r * (0.05f + 0.04f * bright));
+            canvas.drawPath(path, wisp);
+            wisp.setColor(0xFFE8FDFF);
+            wisp.setAlpha((int) (25 + 70 * bright));
+            wisp.setStrokeWidth(r * 0.008f);
+            canvas.drawPath(path, wisp);
         }
+
+        float core = r * (0.2f + 0.06f * energy);
+        float coreY = cy + r * 0.2f;
+        glow.setShader(new RadialGradient(cx, coreY, core, new int[]{0xEEFFFFFF, rgb | 0xAA000000, rgb},
+                new float[]{0f, 0.4f, 1f}, Shader.TileMode.CLAMP));
+        canvas.drawCircle(cx, coreY, core, glow);
         postInvalidateDelayed(32);
     }
 }

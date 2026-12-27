@@ -89,7 +89,8 @@ public class WakeService extends Service implements RecognitionListener {
             stopMic();
         } else if (mic == null && model != null) {
             try {
-                JSONArray words = new JSONArray().put("hi " + name()).put("hey " + name()).put("[unk]");
+                JSONArray words = new JSONArray().put("hi " + name()).put("hey " + name())
+                        .put("hello " + name()).put("ok " + name()).put("[unk]");
                 mic = new SpeechService(new Recognizer(model, 16000f, words.toString()), 16000f);
                 mic.startListening(this);
             } catch (Exception e) {
@@ -117,7 +118,11 @@ public class WakeService extends Service implements RecognitionListener {
         } catch (Exception e) {
             return;
         }
-        if (!heard.equals("hi " + name()) && !heard.equals("hey " + name())) return;
+        boolean called = false;
+        for (String greeting : new String[]{"hi ", "hey ", "hello ", "ok "}) {
+            called |= heard.contains(greeting + name());
+        }
+        if (!called) return;
         if (!Settings.canDrawOverlays(this)) return;
         stopMic();
         startActivity(new Intent(this, MainActivity.class)
