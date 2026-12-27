@@ -22,8 +22,10 @@ jobs:
           path: ~/.android/debug.keystore
           key: debug-keystore-v1
       - run: gradle assembleDebug --no-daemon
-      - run: cp app/build/outputs/apk/debug/app-debug.apk my-agent.apk
+      - run: |
+          cp app/build/outputs/apk/lite/debug/app-lite-debug.apk my-agent-lite.apk
+          cp app/build/outputs/apk/full/debug/app-full-debug.apk my-agent.apk
       - name: Publish APK
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "build-${{ github.run_number }}" my-agent.apk --title "My Agent build ${{ github.run_number }}" --notes "Download my-agent.apk and install it." --latest
+        run: gh release create "build-${{ github.run_number }}" my-agent-lite.apk my-agent.apk --title "My Agent build ${{ github.run_number }}" --notes "my-agent-lite.apk installs from the browser. my-agent.apk adds screen control and may be blocked by Play Protect." --latest

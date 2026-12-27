@@ -10,6 +10,12 @@ android {
         versionCode 1
         versionName '0.1'
     }
+    // lite has no accessibility service, so Play Protect lets it install from a browser.
+    flavorDimensions 'kind'
+    productFlavors {
+        full { dimension 'kind' }
+        lite { dimension 'kind' }
+    }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17

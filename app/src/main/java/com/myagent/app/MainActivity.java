@@ -46,7 +46,7 @@ public class MainActivity extends Activity {
         root.setPadding(32, 32, 32, 32);
 
         root.addView(button("Settings: API key", this::showSettings));
-        root.addView(button("Accessibility on karo",
+        if (hasScreenService()) root.addView(button("Accessibility on karo",
                 () -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))));
 
         log = new TextView(this);
@@ -66,6 +66,17 @@ public class MainActivity extends Activity {
         if (checkSelfPermission(android.Manifest.permission.READ_CONTACTS)
                 != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{android.Manifest.permission.READ_CONTACTS}, 2);
+        }
+    }
+
+    /** False in the lite build. */
+    private boolean hasScreenService() {
+        try {
+            getPackageManager().getServiceInfo(
+                    new android.content.ComponentName(this, ScreenService.class), 0);
+            return true;
+        } catch (android.content.pm.PackageManager.NameNotFoundException e) {
+            return false;
         }
     }
 

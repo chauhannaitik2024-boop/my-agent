@@ -8,6 +8,10 @@ Android voice/text assistant (Gemini + Accessibility).
 3. Tap **Accessibility on karo** and enable My Agent.
    If Android says "Restricted setting": phone Settings > Apps > My Agent > ⋮ > Allow restricted settings.
 
+## Two builds
+- `my-agent-lite.apk`: no screen control. Installs from the browser.
+- `my-agent.apk`: full. Play Protect may block browser installs because of the accessibility service.
+
 ## Can do
 Open apps, open the dialer, draft WhatsApp messages, set alarms and timers, remember notes,
 and tap / type / scroll in other apps. It asks before tapping Send, Delete, Pay and similar.
