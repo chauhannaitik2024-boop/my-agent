@@ -45,6 +45,13 @@ public class WakeService extends Service implements RecognitionListener {
                 .getString("name", MainActivity.DEFAULT_NAME).toLowerCase(Locale.ROOT);
     }
 
+    private static final String[] GREETINGS = {"hi ", "hey ", "hello ", "ok "};
+
+    /** The name, plus English words that sound like it in case the model does not know it. */
+    private String[] spokenNames() {
+        return name().equals("richa") ? new String[]{"richa", "reach a", "rich a"} : new String[]{name()};
+    }
+
     @Override public IBinder onBind(Intent intent) { return null; }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
@@ -89,8 +96,11 @@ public class WakeService extends Service implements RecognitionListener {
             stopMic();
         } else if (mic == null && model != null) {
             try {
-                JSONArray words = new JSONArray().put("hi " + name()).put("hey " + name())
-                        .put("hello " + name()).put("ok " + name()).put("[unk]");
+                JSONArray words = new JSONArray();
+                for (String spoken : spokenNames()) {
+                    for (String greeting : GREETINGS) words.put(greeting + spoken);
+                }
+                words.put("[unk]");
                 mic = new SpeechService(new Recognizer(model, 16000f, words.toString()), 16000f);
                 mic.startListening(this);
             } catch (Exception e) {
@@ -125,8 +135,8 @@ public class WakeService extends Service implements RecognitionListener {
             return;
         }
         boolean called = false;
-        for (String greeting : new String[]{"hi ", "hey ", "hello ", "ok "}) {
-            called |= heard.contains(greeting + name());
+        for (String spoken : spokenNames()) {
+            for (String greeting : GREETINGS) called |= heard.contains(greeting + spoken);
         }
         if (!called) return;
         if (!Settings.canDrawOverlays(this)) return;
