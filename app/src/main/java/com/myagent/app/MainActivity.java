@@ -21,6 +21,8 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.widget.HorizontalScrollView;
 import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.TextClock;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -36,6 +38,7 @@ public class MainActivity extends Activity {
     private SharedPreferences prefs;
     private TextView title, status;
     private LinearLayout messages;
+    private TextView info;
     private ScrollView scroll;
     private EditText input;
     private OrbView orb;
@@ -66,8 +69,6 @@ public class MainActivity extends Activity {
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{Color.rgb(20, 16, 48), Color.rgb(7, 12, 28), Color.rgb(3, 5, 12)}));
         root.setPadding(dp(16), dp(12), dp(16), dp(12));
 
         LinearLayout top = new LinearLayout(this);
@@ -83,6 +84,21 @@ public class MainActivity extends Activity {
         top.addView(chip("\u2699", this::showSettings));
         root.addView(top);
 
+        LinearLayout hud = new LinearLayout(this);
+        hud.setGravity(Gravity.CENTER_VERTICAL);
+        TextClock clock = new TextClock(this);
+        clock.setFormat12Hour("h:mm");
+        clock.setFormat24Hour("HH:mm");
+        clock.setTextSize(40);
+        clock.setTextColor(white);
+        clock.setTypeface(Typeface.create("sans-serif-thin", Typeface.NORMAL));
+        hud.addView(clock);
+        info = text(12, Color.rgb(125, 220, 255));
+        info.setTypeface(Typeface.MONOSPACE);
+        info.setGravity(Gravity.END);
+        hud.addView(info, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        root.addView(hud);
+
         orb = new OrbView(this);
         orb.setContentDescription("Baat shuru ya band karo");
         orb.setTheme(prefs.getInt("character", 0));
@@ -91,6 +107,8 @@ public class MainActivity extends Activity {
 
         status = text(14, Color.rgb(120, 200, 255));
         status.setGravity(Gravity.CENTER);
+        status.setTypeface(Typeface.MONOSPACE);
+        status.setLetterSpacing(0.15f);
         status.setPadding(0, 0, 0, dp(8));
         root.addView(status);
 
@@ -101,16 +119,16 @@ public class MainActivity extends Activity {
         root.addView(scroll, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 4));
 
         LinearLayout chips = new LinearLayout(this);
-        chips.addView(chip("\uD83C\uDF0D Meri Duniya", this::myWorld));
-        chips.addView(chip("\uD83C\uDFAD Character", this::pickCharacter));
-        chips.addView(chip("\uD83E\uDDE0 Memory", this::showMemory));
+        chips.addView(tile("\uD83C\uDF0D Meri Duniya", this::myWorld));
+        chips.addView(tile("\uD83C\uDFAD Character", this::pickCharacter));
+        chips.addView(tile("\uD83E\uDDE0 Memory", this::showMemory));
         for (String[] quick : new String[][]{
-                {"\uD83D\uDD26 Torch", "torch on karo"}, {"Torch off", "torch band karo"},
+                {"\uD83D\uDD26 Torch", "torch on karo"}, {"\uD83C\uDF11 Torch off", "torch band karo"},
                 {"\u23F1 Timer", "5 minute ka timer lagao"}, {"\uD83C\uDFB5 Gaane", "YouTube par naye hindi gaane dikhao"},
                 {"\uD83D\uDD0B Battery", "battery kitni hai"}, {"\uD83D\uDCF7 Camera", "camera kholo"}, {"\u23EF Play/Pause", "music play pause karo"},
                 {"\u23ED Next", "agla gaana"},
                 {"\uD83D\uDCDD Notes", "meri saved baatein batao"}}) {
-            chips.addView(chip(quick[0], () -> command(quick[1])));
+            chips.addView(tile(quick[0], () -> command(quick[1])));
         }
         HorizontalScrollView strip = new HorizontalScrollView(this);
         strip.setHorizontalScrollBarEnabled(false);
@@ -135,7 +153,10 @@ public class MainActivity extends Activity {
         bar.addView(input, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
         bar.addView(chip("\u27A4", () -> command(input.getText().toString())));
         root.addView(bar);
-        setContentView(root);
+        FrameLayout screen = new FrameLayout(this);
+        screen.addView(new BackgroundView(this));
+        screen.addView(root);
+        setContentView(screen);
         state(OrbView.IDLE, "Orb dabao aur bolo");
         add(false, "Namaste! Main " + name() + " hoon. Orb dabao ya neeche se kuch chuno.");
 
@@ -237,6 +258,31 @@ public class MainActivity extends Activity {
                 .show();
     }
 
+    /** A glowing square button: icon above its label. */
+    private TextView tile(String label, Runnable action) {
+        TextView t = chip(label.replaceFirst(" ", "\n"), action);
+        t.setGravity(Gravity.CENTER);
+        t.setTextSize(12);
+        t.setLineSpacing(dp(4), 1f);
+        GradientDrawable shape = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{0x553B6CFF, 0x22B56CFF});
+        shape.setCornerRadius(dp(16));
+        shape.setStroke(dp(1), 0x9922D3EE);
+        t.setBackground(shape);
+        t.setPadding(dp(4), dp(8), dp(4), dp(8));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(84), dp(68));
+        lp.setMarginStart(dp(8));
+        t.setLayoutParams(lp);
+        return t;
+    }
+
+    private void showInfo() {
+        int battery = getSystemService(android.os.BatteryManager.class)
+                .getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY);
+        info.setText("SYSTEM ONLINE\n" + new java.text.SimpleDateFormat("EEE d MMM", Locale.US)
+                .format(new java.util.Date()).toUpperCase(Locale.ROOT) + "\nPOWER " + battery + "%");
+    }
+
     private int dp(int value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
@@ -295,7 +341,12 @@ public class MainActivity extends Activity {
     private void add(boolean mine, String line) {
         TextView bubble = text(15, Color.rgb(235, 242, 255));
         bubble.setText(line);
-        bubble.setBackground(rounded(mine ? Color.rgb(52, 70, 170) : Color.rgb(24, 33, 60)));
+        GradientDrawable shape = rounded(mine ? 0x88344CC8 : 0x99101A38);
+        shape.setStroke(dp(1), mine ? 0xAA8AA0FF : 0xAA22D3EE);
+        bubble.setBackground(shape);
+        bubble.setAlpha(0f);
+        bubble.setTranslationY(dp(16));
+        bubble.animate().alpha(1f).translationY(0).setDuration(300);
         bubble.setPadding(dp(14), dp(10), dp(14), dp(10));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -368,7 +419,7 @@ public class MainActivity extends Activity {
             }
             @Override public void onReadyForSpeech(Bundle params) {}
             @Override public void onBeginningOfSpeech() {}
-            @Override public void onRmsChanged(float rms) {}
+            @Override public void onRmsChanged(float rms) { orb.setLevel(rms); }
             @Override public void onBufferReceived(byte[] buffer) {}
             @Override public void onEndOfSpeech() {}
             @Override public void onPartialResults(Bundle partial) {}
@@ -433,6 +484,7 @@ public class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         visible = true;
+        showInfo();
         boolean wakeOn = prefs.getBoolean("wake", false)
                 && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
         if (wakeOn && !WakeService.running()) startWake();

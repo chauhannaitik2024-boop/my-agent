@@ -3,7 +3,7 @@
 Android voice/text assistant (Gemini + Accessibility).
 
 ## Install
-1. Open **Releases** on this repo, download `my-agent.apk` from the newest build and install it.
+1. Open **Releases** on this repo, download `nova-vN-full.apk` from the newest build and install it.
 2. Open the app, tap **Settings** and paste your key from https://aistudio.google.com/apikey
 3. Tap **Accessibility on karo** and enable My Agent.
    If Android says "Restricted setting": phone Settings > Apps > My Agent > ⋮ > Allow restricted settings.
@@ -12,8 +12,8 @@ Android voice/text assistant (Gemini + Accessibility).
 Install the newer APK over the old one. If Android reports a package conflict, uninstall first.
 
 ## Two builds
-- `my-agent-lite.apk`: no screen control. Installs from the browser.
-- `my-agent.apk`: full. Play Protect may block browser installs because of the accessibility service.
+- `nova-vN.apk`: no screen control. Installs from the browser.
+- `nova-vN-full.apk`: full. Play Protect may block browser installs because of the accessibility service.
 
 ## Can do
 Torch, volume, YouTube/web search, maps directions, SMS/email/calendar drafts, camera, settings screens,

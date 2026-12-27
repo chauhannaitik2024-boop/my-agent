@@ -39,9 +39,9 @@ jobs:
           echo "en-in-0.4" > app/src/main/assets/model-en-in/uuid
       - run: gradle assembleDebug --no-daemon
       - run: |
-          cp app/build/outputs/apk/lite/debug/app-lite-debug.apk my-agent-lite.apk
-          cp app/build/outputs/apk/full/debug/app-full-debug.apk my-agent.apk
+          cp app/build/outputs/apk/lite/debug/app-lite-debug.apk "nova-v${{ github.run_number }}.apk"
+          cp app/build/outputs/apk/full/debug/app-full-debug.apk "nova-v${{ github.run_number }}-full.apk"
       - name: Publish APK
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "build-${{ github.run_number }}" my-agent-lite.apk my-agent.apk --title "My Agent build ${{ github.run_number }}" --notes "my-agent-lite.apk installs from the browser. my-agent.apk adds screen control and may be blocked by Play Protect." --latest
+        run: gh release create "build-${{ github.run_number }}" "nova-v${{ github.run_number }}.apk" "nova-v${{ github.run_number }}-full.apk" --title "My Agent build ${{ github.run_number }}" --notes "The file without -full installs from the browser. The -full one adds screen control and may be blocked by Play Protect." --latest
