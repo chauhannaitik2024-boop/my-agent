@@ -1,1 +1,17 @@
-# my-agent
+# My Agent
+
+Android voice/text assistant (Gemini + Accessibility).
+
+## Install
+1. Open **Releases** on this repo, download `my-agent.apk` from the newest build and install it.
+2. Open the app, tap **Settings** and paste your key from https://aistudio.google.com/apikey
+3. Tap **Accessibility on karo** and enable My Agent.
+   If Android says "Restricted setting": phone Settings > Apps > My Agent > ⋮ > Allow restricted settings.
+
+## Can do
+Open apps, open the dialer, draft WhatsApp messages, set alarms and timers, remember notes,
+and tap / type / scroll in other apps. It asks before tapping Send, Delete, Pay and similar.
+
+## Privacy
+Your commands, saved notes and, during multi-step tasks, on-screen text are sent to Google's Gemini API.
+On the free tier Google may use this data to improve its products. Turn Accessibility off when not needed.

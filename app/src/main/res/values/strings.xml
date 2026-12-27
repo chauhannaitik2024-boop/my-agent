@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">My Agent</string>
+    <string name="service_description">My Agent aapke kehne par screen padhta, tap aur type karta hai. Screen ka text samajhne ke liye Gemini ko bheja jata hai.</string>
+</resources>
