@@ -4,32 +4,42 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
-import android.graphics.PorterDuff;
-import android.graphics.PorterDuffXfermode;
 import android.graphics.RadialGradient;
 import android.graphics.Shader;
+import android.graphics.drawable.Drawable;
 import android.os.SystemClock;
 import android.view.View;
 
-/** A living flame of light inside a ticked dial. It flares with the voice. */
+/** A holographic girl inside a ticked dial. */
 class OrbView extends View {
     static final int IDLE = 0, LISTENING = 1, THINKING = 2, SPEAKING = 3;
     /** Main colour for each character. */
     static final int[] THEMES = {0xFF22C8FF, 0xFFFFB020, 0xFFFF4FA3, 0xFF9BFF4F};
 
     private final Paint glow = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint wisp = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint ink = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint tick = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Path path = new Path();
+    private final Path circle = new Path();
+    private final Path eye = new Path();
+    private final Drawable hairBack, body, face, hairFront;
     private int state = IDLE, theme;
     private float level, shown, phase;
     private long last;
 
     OrbView(Context c) {
         super(c);
-        wisp.setStyle(Paint.Style.STROKE);
-        wisp.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.ADD));
         tick.setStrokeCap(Paint.Cap.ROUND);
+        ink.setStrokeCap(Paint.Cap.ROUND);
+        hairBack = layer(c, R.drawable.girl_hair_back);
+        body = layer(c, R.drawable.girl_body);
+        face = layer(c, R.drawable.girl_face);
+        hairFront = layer(c, R.drawable.girl_hair_front);
+    }
+
+    private static Drawable layer(Context c, int id) {
+        Drawable d = c.getDrawable(id);
+        d.setBounds(0, 0, 400, 400);
+        return d;
     }
 
     void setState(int s) { state = s; level = 0; invalidate(); }
@@ -41,6 +51,91 @@ class OrbView extends View {
 
     /** Microphone loudness from the speech recogniser, roughly -2 to 10. */
     void setLevel(float rms) { level = Math.max(0, Math.min(1, rms / 10f)); }
+
+    /** The character, drawn in a 400 x 400 space: she sways, blinks and talks. */
+    private void drawGirl(Canvas canvas, float cx, float cy, float r, float energy) {
+        float time = (SystemClock.uptimeMillis() % 600000) / 1000f;
+        canvas.save();
+        circle.reset();
+        circle.addCircle(cx, cy, r * 0.84f, Path.Direction.CW);
+        canvas.clipPath(circle);
+        float scale = r * 1.8f / 400f;
+        canvas.translate(cx - 200 * scale, cy - 218 * scale + (float) Math.sin(time * 1.6f) * r * 0.012f);
+        canvas.scale(scale, scale);
+
+        canvas.save();
+        canvas.rotate((float) Math.sin(time * 1.1f) * (1.2f + 1.8f * energy), 200, 110);
+        hairBack.draw(canvas);
+        canvas.restore();
+        body.draw(canvas);
+        face.draw(canvas);
+
+        // Eyes close for a moment every few seconds; they look up while she thinks.
+        float cycle = time % 4.2f;
+        float open = cycle < 0.16f ? Math.abs(cycle - 0.08f) / 0.08f : 1f;
+        float lookUp = state == THINKING ? -3f : 0f;
+        for (int x = 169; x <= 231; x += 62) drawEye(canvas, x, 180, Math.max(0.08f, open), lookUp);
+        drawMouth(canvas, state == SPEAKING
+                ? Math.abs((float) Math.sin(time * 11) * (float) Math.sin(time * 4.3f)) : 0f);
+
+        canvas.save();
+        canvas.rotate((float) Math.sin(time * 1.1f + 0.8f) * 0.6f, 200, 80);
+        hairFront.draw(canvas);
+        canvas.restore();
+        canvas.restore();
+    }
+
+    private void drawEye(Canvas canvas, float x, float y, float open, float lookUp) {
+        eye.reset();
+        eye.moveTo(x - 19, y);
+        eye.cubicTo(x - 8, y - 13 * open, x + 8, y - 13 * open, x + 19, y);
+        eye.cubicTo(x + 8, y + 10 * open, x - 8, y + 10 * open, x - 19, y);
+        ink.setStyle(Paint.Style.FILL);
+        ink.setColor(0xFFFFFFFF);
+        canvas.drawPath(eye, ink);
+        canvas.save();
+        canvas.clipPath(eye);
+        ink.setColor(THEMES[0] == THEMES[theme] ? 0xFF1478D4 : THEMES[theme]);
+        canvas.drawCircle(x, y - 1.5f + lookUp, 9, ink);
+        ink.setColor(0xFF04233F);
+        canvas.drawCircle(x, y - 1.5f + lookUp, 4.2f, ink);
+        ink.setColor(0xFFFFFFFF);
+        canvas.drawCircle(x + 3, y - 5 + lookUp, 2.6f, ink);
+        canvas.restore();
+        // Upper lid with lashes.
+        eye.reset();
+        eye.moveTo(x - 20, y);
+        eye.cubicTo(x - 9, y - 15 * open, x + 9, y - 15 * open, x + 20, y - 1);
+        ink.setStyle(Paint.Style.STROKE);
+        ink.setStrokeWidth(3.6f);
+        ink.setColor(0xFF0E3A66);
+        canvas.drawPath(eye, ink);
+    }
+
+    private void drawMouth(Canvas canvas, float open) {
+        float drop = open * 11;
+        ink.setStyle(Paint.Style.FILL);
+        if (drop > 0.5f) {
+            eye.reset();
+            eye.moveTo(184, 240);
+            eye.quadTo(200, 236, 216, 240);
+            eye.quadTo(200, 240 + drop * 1.6f, 184, 240);
+            ink.setColor(0xFF5A1240);
+            canvas.drawPath(eye, ink);
+        }
+        ink.setColor(0xFFE0559F);
+        eye.reset();
+        eye.moveTo(181, 240);
+        eye.cubicTo(190, 233, 196, 233, 200, 237);
+        eye.cubicTo(204, 233, 210, 233, 219, 240);
+        eye.quadTo(200, 237 + drop * 0.2f, 181, 240);
+        canvas.drawPath(eye, ink);
+        eye.reset();
+        eye.moveTo(182, 240);
+        eye.quadTo(200, 241 + drop * 1.5f, 218, 240);
+        eye.quadTo(200, 256 + drop * 1.2f, 182, 240);
+        canvas.drawPath(eye, ink);
+    }
 
     @Override protected void onDraw(Canvas canvas) {
         long now = SystemClock.uptimeMillis();
@@ -78,35 +173,7 @@ class OrbView extends View {
                     cx + (float) Math.cos(a) * to, cy + (float) Math.sin(a) * to, tick);
         }
 
-        // Flame: layered wavy strands rising from the core.
-        for (int s = 0; s < 14; s++) {
-            float side = (s - 6.5f) / 6.5f;
-            path.reset();
-            for (int i = 0; i <= 28; i++) {
-                float u = i / 28f;
-                float width = (float) Math.sin(Math.PI * Math.min(1, u * 0.9f + 0.05f)) * r * 0.46f * (1 - u * 0.45f);
-                float sway = (float) Math.sin(u * 5.5 - phase * 2.2 + s * 0.55) * r * (0.04f + 0.09f * energy) * u;
-                float x = cx + side * width + sway + u * u * r * 0.16f;
-                float y = cy + r * 0.52f - u * r * (1.02f + 0.1f * energy * (float) Math.sin(phase * 3 + s));
-                if (i == 0) path.moveTo(x, y);
-                else path.lineTo(x, y);
-            }
-            float bright = 1 - Math.abs(side);
-            wisp.setColor(color);
-            wisp.setAlpha((int) (28 + 45 * bright));
-            wisp.setStrokeWidth(r * (0.05f + 0.04f * bright));
-            canvas.drawPath(path, wisp);
-            wisp.setColor(0xFFE8FDFF);
-            wisp.setAlpha((int) (25 + 70 * bright));
-            wisp.setStrokeWidth(r * 0.008f);
-            canvas.drawPath(path, wisp);
-        }
-
-        float core = r * (0.2f + 0.06f * energy);
-        float coreY = cy + r * 0.2f;
-        glow.setShader(new RadialGradient(cx, coreY, core, new int[]{0xEEFFFFFF, rgb | 0xAA000000, rgb},
-                new float[]{0f, 0.4f, 1f}, Shader.TileMode.CLAMP));
-        canvas.drawCircle(cx, coreY, core, glow);
+        drawGirl(canvas, cx, cy, r, energy);
         postInvalidateDelayed(32);
     }
 }

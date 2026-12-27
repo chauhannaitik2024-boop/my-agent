@@ -199,7 +199,8 @@ class Agent {
                 .put("systemInstruction", new JSONObject().put("parts",
                         new JSONArray().put(new JSONObject().put("text", PROMPT
                                 + "\nYour name is " + prefs.getString("name", MainActivity.DEFAULT_NAME)
-                                + ". " + Characters.prompt(prefs)))))
+                                + ". You are a woman: in Hindi always speak of yourself in the feminine "
+                                + "(karti hoon, sakti hoon). " + Characters.prompt(prefs)))))
                 .put("contents", history)
                 .put("generationConfig", new JSONObject().put("responseMimeType", "application/json"));
         return generate(prefs, body);

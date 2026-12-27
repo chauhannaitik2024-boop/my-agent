@@ -36,12 +36,14 @@ jobs:
           unzip -q /tmp/model.zip -d /tmp/model
           mkdir -p app/src/main/assets
           mv /tmp/model/vosk-model-small-en-in-0.4 app/src/main/assets/model-en-in
+          echo "Wake word in model vocabulary:"
+          find app/src/main/assets/model-en-in -name words.txt -exec grep -E "^(richa|nova) " {} + || echo "no words.txt match"
           echo "en-in-0.4" > app/src/main/assets/model-en-in/uuid
       - run: gradle assembleDebug --no-daemon
       - run: |
-          cp app/build/outputs/apk/lite/debug/app-lite-debug.apk "nova-v${{ github.run_number }}.apk"
-          cp app/build/outputs/apk/full/debug/app-full-debug.apk "nova-v${{ github.run_number }}-full.apk"
+          cp app/build/outputs/apk/lite/debug/app-lite-debug.apk "richa-v${{ github.run_number }}.apk"
+          cp app/build/outputs/apk/full/debug/app-full-debug.apk "richa-v${{ github.run_number }}-full.apk"
       - name: Publish APK
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "build-${{ github.run_number }}" "nova-v${{ github.run_number }}.apk" "nova-v${{ github.run_number }}-full.apk" --title "My Agent build ${{ github.run_number }}" --notes "The file without -full installs from the browser. The -full one adds screen control and may be blocked by Play Protect." --latest
+        run: gh release create "build-${{ github.run_number }}" "richa-v${{ github.run_number }}.apk" "richa-v${{ github.run_number }}-full.apk" --title "My Agent build ${{ github.run_number }}" --notes "The file without -full installs from the browser. The -full one adds screen control and may be blocked by Play Protect." --latest

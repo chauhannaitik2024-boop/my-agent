@@ -87,7 +87,9 @@ class Voice {
                     skipGeminiUntil = System.currentTimeMillis() + 10 * 60 * 1000;
                 }
             }
-            if (mine == generation) tts.speak(text, TextToSpeech.QUEUE_ADD, null, "reply");
+            // If the phone voice refuses, do not leave the app waiting for it.
+            if (mine == generation
+                    && tts.speak(text, TextToSpeech.QUEUE_ADD, null, "reply") != TextToSpeech.SUCCESS) done();
         });
     }
 

@@ -111,10 +111,16 @@ public class WakeService extends Service implements RecognitionListener {
         stopSelf();
     }
 
-    @Override public void onResult(String hypothesis) {
+    @Override public void onResult(String hypothesis) { check(hypothesis, "text"); }
+
+    // Reacting to the partial result wakes her without waiting for silence.
+    @Override public void onPartialResult(String hypothesis) { check(hypothesis, "partial"); }
+
+    private void check(String hypothesis, String field) {
+        if (mic == null) return;
         String heard;
         try {
-            heard = new JSONObject(hypothesis).optString("text");
+            heard = new JSONObject(hypothesis).optString(field);
         } catch (Exception e) {
             return;
         }
@@ -132,7 +138,6 @@ public class WakeService extends Service implements RecognitionListener {
         new android.os.Handler(getMainLooper()).postDelayed(() -> { if (!destroyed) update(); }, 4000);
     }
 
-    @Override public void onPartialResult(String hypothesis) {}
     @Override public void onFinalResult(String hypothesis) {}
     @Override public void onTimeout() {}
     @Override public void onError(Exception e) { fail("Wake word band ho gaya"); }

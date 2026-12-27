@@ -44,7 +44,7 @@ import java.util.Locale;
 
 public class MainActivity extends Activity {
     static final String DEFAULT_MODEL = "gemini-3.5-flash-lite";
-    static final String DEFAULT_NAME = "Nova";
+    static final String DEFAULT_NAME = "Richa";
     private static final int MIC = 3, PHOTO = 4;
     private static final int WHITE = 0xFFEAF6FF, DIM = 0xFF8FB4C4;
 
@@ -67,6 +67,11 @@ public class MainActivity extends Activity {
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         prefs = getSharedPreferences("agent", MODE_PRIVATE);
+        // The old default name becomes the new one, once.
+        if (!prefs.getBoolean("richa", false)) {
+            if ("Nova".equals(prefs.getString("name", null))) prefs.edit().remove("name").apply();
+            prefs.edit().putBoolean("richa", true).apply();
+        }
         if (saved != null && saved.getString("photo") != null) photo = Uri.parse(saved.getString("photo"));
         voice = new Voice(this, new Voice.Listener() {
             @Override public void started() { state(OrbView.SPEAKING, "Speaking"); }
@@ -441,7 +446,7 @@ public class MainActivity extends Activity {
         photo = null;
         if (Build.VERSION.SDK_INT >= 29) {
             ContentValues values = new ContentValues();
-            values.put(MediaStore.Images.Media.DISPLAY_NAME, "nova-" + System.currentTimeMillis() + ".jpg");
+            values.put(MediaStore.Images.Media.DISPLAY_NAME, "richa-" + System.currentTimeMillis() + ".jpg");
             values.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
             photo = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
             camera.putExtra(MediaStore.EXTRA_OUTPUT, photo);
