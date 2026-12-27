@@ -56,6 +56,8 @@ class Agent {
 
     private final Context app;
     private final Listener listener;
+    /** Recent commands and replies, so follow-up questions make sense. */
+    private final List<String[]> past = new ArrayList<>();
     private volatile boolean stopped;
 
     Agent(Context context, Listener listener) {
@@ -72,6 +74,10 @@ class Agent {
         try {
             SharedPreferences prefs = app.getSharedPreferences("agent", Context.MODE_PRIVATE);
             JSONArray history = new JSONArray();
+            for (String[] turn : past) {
+                history.put(message("user", "Command: " + turn[0]));
+                history.put(message("model", turn[1]));
+            }
             history.put(message("user", "Now: " + new java.util.Date()
                     + "\nSaved notes: " + prefs.getString("notes", "none")
                     + "\nCommand: " + command));
@@ -83,6 +89,10 @@ class Agent {
                 history.put(message("model", answer));
                 String say = json.optString("say");
                 if (!say.isEmpty()) listener.say(say);
+                if (step == 0) {
+                    past.add(new String[]{command, answer});
+                    if (past.size() > 8) past.remove(0);
+                }
 
                 StringBuilder results = new StringBuilder();
                 JSONArray actions = json.optJSONArray("actions");
@@ -125,7 +135,10 @@ class Agent {
         c.setDoOutput(true);
         JSONObject body = new JSONObject()
                 .put("systemInstruction", new JSONObject().put("parts",
-                        new JSONArray().put(new JSONObject().put("text", PROMPT))))
+                        new JSONArray().put(new JSONObject().put("text", PROMPT
+                                + "\nYour name is " + prefs.getString("name", MainActivity.DEFAULT_NAME)
+                                + ". You are a warm, lively companion who also chats, not only runs tasks. "
+                                + "Speaking style the user asked for: " + prefs.getString("style", "friendly")))))
                 .put("contents", history)
                 .put("generationConfig", new JSONObject().put("responseMimeType", "application/json"));
         try (OutputStream out = c.getOutputStream()) {
