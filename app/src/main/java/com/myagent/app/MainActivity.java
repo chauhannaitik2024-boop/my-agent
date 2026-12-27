@@ -11,8 +11,8 @@ import android.provider.Settings;
 import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
-import android.speech.tts.TextToSpeech;
-import android.speech.tts.UtteranceProgressListener;
+import android.net.Uri;
+import android.widget.CheckBox;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.WindowManager;
@@ -39,7 +39,9 @@ public class MainActivity extends Activity {
     private ScrollView scroll;
     private EditText input;
     private OrbView orb;
-    private TextToSpeech tts;
+    private Voice voice;
+    private boolean woken;
+    private TextView wakeChip;
     private SpeechRecognizer recognizer;
     private Agent agent;
     private boolean busy, visible;
@@ -49,18 +51,13 @@ public class MainActivity extends Activity {
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         prefs = getSharedPreferences("agent", MODE_PRIVATE);
-        tts = new TextToSpeech(this, result -> {
-            if (result != TextToSpeech.SUCCESS) return;
-            tts.setLanguage(new Locale("en", "IN"));
-            tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
-                @Override public void onStart(String id) { runOnUiThread(() -> state(OrbView.SPEAKING, "Bol raha hoon")); }
-                @Override public void onDone(String id) { runOnUiThread(MainActivity.this::next); }
-                @Override public void onError(String id) { runOnUiThread(MainActivity.this::next); }
-            });
+        voice = new Voice(this, new Voice.Listener() {
+            @Override public void started() { state(OrbView.SPEAKING, "Bol raha hoon"); }
+            @Override public void finished() { next(); }
         });
         agent = new Agent(this, text -> runOnUiThread(() -> {
             add(false, text);
-            tts.speak(text, TextToSpeech.QUEUE_ADD, null, "reply");
+            voice.speak(text);
         }));
 
         int white = Color.rgb(230, 238, 255), dim = Color.rgb(130, 145, 180);
@@ -81,7 +78,9 @@ public class MainActivity extends Activity {
         top.addView(title, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
         if (hasScreenService()) top.addView(chip("Screen control",
                 () -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))));
-        top.addView(chip("\u2699 Settings", this::showSettings));
+        wakeChip = chip("Hi " + name(), this::toggleWake);
+        top.addView(wakeChip);
+        top.addView(chip("\u2699", this::showSettings));
         root.addView(top);
 
         orb = new OrbView(this);
@@ -104,7 +103,8 @@ public class MainActivity extends Activity {
         for (String[] quick : new String[][]{
                 {"\uD83D\uDD26 Torch", "torch on karo"}, {"Torch off", "torch band karo"},
                 {"\u23F1 Timer", "5 minute ka timer lagao"}, {"\uD83C\uDFB5 Gaane", "YouTube par naye hindi gaane dikhao"},
-                {"\uD83D\uDD0B Battery", "battery kitni hai"}, {"\uD83D\uDCF7 Camera", "camera kholo"},
+                {"\uD83D\uDD0B Battery", "battery kitni hai"}, {"\uD83D\uDCF7 Camera", "camera kholo"}, {"\u23EF Play/Pause", "music play pause karo"},
+                {"\u23ED Next", "agla gaana"},
                 {"\uD83D\uDCDD Notes", "meri saved baatein batao"}}) {
             chips.addView(chip(quick[0], () -> command(quick[1])));
         }
@@ -136,10 +136,64 @@ public class MainActivity extends Activity {
         add(false, "Namaste! Main " + name() + " hoon. Orb dabao ya neeche se kuch chuno.");
 
         ArrayList<String> wanted = new ArrayList<>();
-        for (String p : new String[]{Manifest.permission.READ_CONTACTS, Manifest.permission.RECORD_AUDIO}) {
+        for (String p : new String[]{Manifest.permission.READ_CONTACTS, Manifest.permission.RECORD_AUDIO,
+                "android.permission.POST_NOTIFICATIONS"}) {
+            if (p.endsWith("NOTIFICATIONS") && android.os.Build.VERSION.SDK_INT < 33) continue;
             if (checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) wanted.add(p);
         }
         if (!wanted.isEmpty()) requestPermissions(wanted.toArray(new String[0]), MIC);
+        woken = getIntent().getBooleanExtra("wake", false);
+        getIntent().removeExtra("wake");
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        if (intent.getBooleanExtra("wake", false)) woken = true;
+    }
+
+    private void toggleWake() {
+        if (WakeService.running()) {
+            prefs.edit().putBoolean("wake", false).apply();
+            stopService(new Intent(this, WakeService.class));
+            showWake(false);
+            return;
+        }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, MIC);
+            return;
+        }
+        if (!Settings.canDrawOverlays(this)) {
+            add(false, "Pehle agle screen par My Agent ko \"Display over other apps\" do, "
+                    + "phir wapas aakar Hi " + name() + " button dabao.");
+            startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:" + getPackageName())));
+            return;
+        }
+        prefs.edit().putBoolean("wake", true).apply();
+        startWake();
+        add(false, "Wake word on. App band karke bolo: Hi " + name()
+                + ". Phone unlocked hona chahiye.");
+    }
+
+    private void startWake() {
+        WakeService.setPaused(true);
+        startForegroundService(new Intent(this, WakeService.class));
+        showWake(true);
+    }
+
+    private void showWake(boolean on) {
+        wakeChip.setText((on ? "\u25CF Hi " : "\u25CB Hi ") + name());
+    }
+
+    // The wake listener gives up the mic while this screen is in front.
+    @Override protected void onStart() {
+        super.onStart();
+        WakeService.setPaused(true);
+    }
+
+    @Override protected void onStop() {
+        super.onStop();
+        WakeService.setPaused(false);
     }
 
     private int dp(int value) {
@@ -213,14 +267,14 @@ public class MainActivity extends Activity {
     private void toggle() {
         if (busy) { agent.stop(); conversation = false; return; }
         conversation = !conversation;
-        tts.stop();
+        voice.stop();
         if (conversation) listen();
         else stopListening("Orb dabao aur bolo");
     }
 
     /** After a reply: listen again if the conversation is still on and we are on screen. */
     private void next() {
-        if (busy || tts.isSpeaking()) return;
+        if (busy || voice.speaking()) return;
         if (conversation && visible) listen();
         else state(OrbView.IDLE, "Orb dabao aur bolo");
     }
@@ -299,6 +353,11 @@ public class MainActivity extends Activity {
         EditText model = field(box, "Model", prefs.getString("model", DEFAULT_MODEL));
         EditText name = field(box, "Assistant ka naam", name());
         EditText style = field(box, "Personality (jaise: mazakiya, dost jaisa)", prefs.getString("style", ""));
+        EditText voiceName = field(box, "Awaaz: Kore, Puck, Aoede, Charon", prefs.getString("voice", "Kore"));
+        CheckBox natural = new CheckBox(this);
+        natural.setText("Natural awaaz (Gemini, free limit kam hai)");
+        natural.setChecked(prefs.getBoolean("natural", true));
+        box.addView(natural);
         new android.app.AlertDialog.Builder(this)
                 .setTitle("Settings")
                 .setView(box)
@@ -308,7 +367,14 @@ public class MainActivity extends Activity {
                             .putString("key", key.getText().toString().trim())
                             .putString("model", model.getText().toString().trim())
                             .putString("name", n.isEmpty() ? DEFAULT_NAME : n)
-                            .putString("style", style.getText().toString().trim()).apply();
+                            .putString("style", style.getText().toString().trim())
+                            .putString("voice", voiceName.getText().toString().trim())
+                            .putBoolean("natural", natural.isChecked()).apply();
+                    // Restart so a new name becomes the new wake phrase.
+                    if (WakeService.running()) {
+                        stopService(new Intent(this, WakeService.class));
+                        orb.postDelayed(this::startWake, 500);
+                    }
                     state(OrbView.IDLE, "Orb dabao aur bolo");
                 })
                 .setNegativeButton("Cancel", null)
@@ -326,6 +392,16 @@ public class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         visible = true;
+        boolean wakeOn = prefs.getBoolean("wake", false)
+                && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
+        if (wakeOn && !WakeService.running()) startWake();
+        else showWake(wakeOn);
+        if (woken) {
+            woken = false;
+            orb.postDelayed(() -> {
+                if (visible && !busy) { conversation = true; voice.stop(); listen(); }
+            }, 400);
+        }
     }
 
     // The mic is only used while this screen is in front.
@@ -340,7 +416,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onDestroy() {
         if (recognizer != null) recognizer.destroy();
-        tts.shutdown();
+        voice.shutdown();
         super.onDestroy();
     }
 }

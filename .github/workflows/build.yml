@@ -30,6 +30,13 @@ jobs:
           echo "SIGNING_STORE=$HOME/signing/app.keystore" >> "$GITHUB_ENV"
       - name: Show signing key fingerprint
         run: keytool -list -keystore "$SIGNING_STORE" -storepass android
+      - name: Download the offline wake word model
+        run: |
+          curl -fsSL --retry 3 -o /tmp/model.zip https://alphacephei.com/vosk/models/vosk-model-small-en-in-0.4.zip
+          unzip -q /tmp/model.zip -d /tmp/model
+          mkdir -p app/src/main/assets
+          mv /tmp/model/vosk-model-small-en-in-0.4 app/src/main/assets/model-en-in
+          echo "en-in-0.4" > app/src/main/assets/model-en-in/uuid
       - run: gradle assembleDebug --no-daemon
       - run: |
           cp app/build/outputs/apk/lite/debug/app-lite-debug.apk my-agent-lite.apk

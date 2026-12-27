@@ -1,7 +1,10 @@
 package com.myagent.app;
 
 import android.accessibilityservice.AccessibilityService;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
+import android.view.KeyEvent;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
@@ -60,6 +63,8 @@ class Agent {
         + "{\"type\":\"sms\",\"to\":\"contact or number\",\"text\":\"...\"}  (draft only)\n"
         + "{\"type\":\"email\",\"to\":\"address\",\"subject\":\"...\",\"text\":\"...\"}  (draft only)\n"
         + "{\"type\":\"calendar\",\"title\":\"...\",\"start\":\"2027-01-31T17:00\"}\n"
+        + "{\"type\":\"media\",\"key\":\"play_pause\"|\"next\"|\"previous\"}\n"
+        + "{\"type\":\"share\",\"text\":\"...\"}  {\"type\":\"copy\",\"text\":\"...\"}\n"
         + "{\"type\":\"camera\"}  {\"type\":\"settings\",\"panel\":\"wifi\"|\"bluetooth\"|\"display\"}\n"
         + "{\"type\":\"tap\",\"text\":\"exact label seen on screen\"}\n"
         + "{\"type\":\"type\",\"text\":\"...\"}\n"
@@ -272,6 +277,23 @@ class Agent {
                         .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, begin)
                         .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, begin + 3600000));
             }
+            case "media": {
+                String key = a.getString("key");
+                int code = "next".equals(key) ? KeyEvent.KEYCODE_MEDIA_NEXT
+                        : "previous".equals(key) ? KeyEvent.KEYCODE_MEDIA_PREVIOUS
+                        : KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE;
+                AudioManager audio = app.getSystemService(AudioManager.class);
+                audio.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, code));
+                audio.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, code));
+                return "ok";
+            }
+            case "share":
+                return start(starter, Intent.createChooser(new Intent(Intent.ACTION_SEND)
+                        .setType("text/plain").putExtra(Intent.EXTRA_TEXT, a.getString("text")), "Share"));
+            case "copy":
+                app.getSystemService(ClipboardManager.class).setPrimaryClip(
+                        ClipData.newPlainText("agent", a.getString("text")));
+                return "ok";
             case "camera":
                 return start(starter, new Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA));
             case "settings": {

@@ -20,6 +20,10 @@ Torch, volume, YouTube/web search, maps directions, SMS/email/calendar drafts, c
 open apps, open the dialer, draft WhatsApp messages, set alarms and timers, remember notes,
 and tap / type / scroll in other apps. It asks before tapping Send, Delete, Pay and similar.
 
+## Wake word
+Tap the "Hi Nova" button and allow "Display over other apps". Listening for the phrase happens on the phone
+(Vosk, Apache 2.0). A notification shows while the mic is on. It works while the phone is unlocked.
+
 ## Privacy
 Your commands, saved notes and, during multi-step tasks, on-screen text are sent to Google's Gemini API.
 On the free tier Google may use this data to improve its products. Turn Accessibility off when not needed.

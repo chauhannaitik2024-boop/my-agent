@@ -48,6 +48,17 @@ class OrbView extends View {
             canvas.drawArc(box, start, 100, false, ring);
             canvas.drawArc(box, start + 180, 60, false, ring);
         }
+        // Small particles orbiting the core.
+        glow.setShader(null);
+        glow.setColor(color);
+        for (int i = 0; i < 28; i++) {
+            double angle = i * 2.399 + t * (0.2 + (i % 5) * 0.08) * (state == IDLE ? 1 : 3);
+            float orbit = r * (0.7f + (i % 7) * 0.075f) * pulse;
+            glow.setAlpha(80 + (i % 4) * 45);
+            canvas.drawCircle(cx + (float) Math.cos(angle) * orbit, cy + (float) Math.sin(angle) * orbit,
+                    r * (0.008f + (i % 3) * 0.005f), glow);
+        }
+        glow.setAlpha(255);
         postInvalidateDelayed(32);
     }
 }
