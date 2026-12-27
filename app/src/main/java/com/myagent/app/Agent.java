@@ -7,6 +7,13 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.database.Cursor;
+import android.hardware.camera2.CameraCharacteristics;
+import android.hardware.camera2.CameraManager;
+import android.media.AudioManager;
+import android.provider.CalendarContract;
+import android.provider.MediaStore;
+import android.provider.Settings;
+import java.text.SimpleDateFormat;
 import android.net.Uri;
 import android.provider.AlarmClock;
 import android.provider.ContactsContract.CommonDataKinds.Phone;
@@ -45,7 +52,15 @@ class Agent {
         + "{\"type\":\"alarm\",\"hour\":7,\"minute\":30}  (24 hour)\n"
         + "{\"type\":\"timer\",\"seconds\":300}\n"
         + "{\"type\":\"open_url\",\"url\":\"https://...\"}\n"
-        + "{\"type\":\"remember\",\"note\":\"...\"}\n"
+        + "{\"type\":\"remember\",\"note\":\"...\"}  {\"type\":\"forget_notes\"}\n"
+        + "{\"type\":\"torch\",\"on\":true}\n"
+        + "{\"type\":\"volume\",\"change\":\"up\"|\"down\"|\"mute\"}\n"
+        + "{\"type\":\"youtube\",\"query\":\"...\"}  {\"type\":\"web_search\",\"query\":\"...\"}\n"
+        + "{\"type\":\"navigate\",\"place\":\"...\"}\n"
+        + "{\"type\":\"sms\",\"to\":\"contact or number\",\"text\":\"...\"}  (draft only)\n"
+        + "{\"type\":\"email\",\"to\":\"address\",\"subject\":\"...\",\"text\":\"...\"}  (draft only)\n"
+        + "{\"type\":\"calendar\",\"title\":\"...\",\"start\":\"2027-01-31T17:00\"}\n"
+        + "{\"type\":\"camera\"}  {\"type\":\"settings\",\"panel\":\"wifi\"|\"bluetooth\"|\"display\"}\n"
         + "{\"type\":\"tap\",\"text\":\"exact label seen on screen\"}\n"
         + "{\"type\":\"type\",\"text\":\"...\"}\n"
         + "{\"type\":\"scroll\",\"direction\":\"down\"|\"up\"}\n"
@@ -79,6 +94,8 @@ class Agent {
                 history.put(message("model", turn[1]));
             }
             history.put(message("user", "Now: " + new java.util.Date()
+                    + "\nBattery: " + app.getSystemService(android.os.BatteryManager.class)
+                            .getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY) + "%"
                     + "\nSaved notes: " + prefs.getString("notes", "none")
                     + "\nCommand: " + command));
             if (screen != null) screen.showStop(this::stop);
@@ -202,9 +219,70 @@ class Agent {
                 prefs.edit().putString("notes",
                         prefs.getString("notes", "") + "\n- " + a.getString("note")).apply();
                 return "ok";
+            case "forget_notes":
+                prefs.edit().remove("notes").apply();
+                return "ok";
+            case "torch": {
+                CameraManager cameras = app.getSystemService(CameraManager.class);
+                for (String id : cameras.getCameraIdList()) {
+                    Boolean flash = cameras.getCameraCharacteristics(id)
+                            .get(CameraCharacteristics.FLASH_INFO_AVAILABLE);
+                    if (flash != null && flash) {
+                        cameras.setTorchMode(id, a.getBoolean("on"));
+                        return "ok";
+                    }
+                }
+                return "Is phone mein torch nahi mili.";
+            }
+            case "volume": {
+                String change = a.getString("change");
+                app.getSystemService(AudioManager.class).adjustStreamVolume(AudioManager.STREAM_MUSIC,
+                        "up".equals(change) ? AudioManager.ADJUST_RAISE
+                                : "mute".equals(change) ? AudioManager.ADJUST_MUTE : AudioManager.ADJUST_LOWER,
+                        AudioManager.FLAG_SHOW_UI);
+                return "ok";
+            }
+            case "youtube":
+            case "web_search":
+            case "navigate": {
+                String q = a.getString(type.equals("navigate") ? "place" : "query");
+                String base = type.equals("youtube") ? "https://www.youtube.com/results?search_query="
+                        : type.equals("navigate") ? "https://www.google.com/maps/dir/?api=1&destination="
+                        : "https://www.google.com/search?q=";
+                if (afterScreenRead && (screen == null || !screen.confirm("Yeh search karun?\n" + q)))
+                    return "Aapne mana kiya.";
+                return start(starter, new Intent(Intent.ACTION_VIEW, Uri.parse(base + Uri.encode(q))));
+            }
+            case "sms": {
+                String number = number(a.getString("to"));
+                if (number == null) return "Contact nahi mila (ya ek se zyada mile).";
+                return start(starter, new Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + Uri.encode(number)))
+                        .putExtra("sms_body", a.getString("text")));
+            }
+            case "email":
+                return start(starter, new Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:"))
+                        .putExtra(Intent.EXTRA_EMAIL, new String[]{a.optString("to")})
+                        .putExtra(Intent.EXTRA_SUBJECT, a.optString("subject"))
+                        .putExtra(Intent.EXTRA_TEXT, a.optString("text")));
+            case "calendar": {
+                long begin = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm", Locale.US)
+                        .parse(a.getString("start")).getTime();
+                return start(starter, new Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI)
+                        .putExtra(CalendarContract.Events.TITLE, a.getString("title"))
+                        .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, begin)
+                        .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, begin + 3600000));
+            }
+            case "camera":
+                return start(starter, new Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA));
+            case "settings": {
+                String panel = a.optString("panel");
+                return start(starter, new Intent("wifi".equals(panel) ? Settings.ACTION_WIFI_SETTINGS
+                        : "bluetooth".equals(panel) ? Settings.ACTION_BLUETOOTH_SETTINGS
+                        : "display".equals(panel) ? Settings.ACTION_DISPLAY_SETTINGS : Settings.ACTION_SETTINGS));
+            }
         }
 
-        if (screen == null) return "Pehle Accessibility on karo.";
+        if (screen == null) return "Iske liye screen control chahiye (full version).";
         if (screen.onBlockedApp()) return "Payment/banking app mein main kuch nahi karta.";
         switch (type) {
             case "tap": {

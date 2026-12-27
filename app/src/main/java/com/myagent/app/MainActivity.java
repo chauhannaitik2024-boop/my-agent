@@ -17,7 +17,9 @@ import android.text.InputType;
 import android.view.Gravity;
 import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
-import android.widget.Button;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.widget.HorizontalScrollView;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -32,7 +34,8 @@ public class MainActivity extends Activity {
     private static final int MIC = 3;
 
     private SharedPreferences prefs;
-    private TextView log, status;
+    private TextView title, status;
+    private LinearLayout messages;
     private ScrollView scroll;
     private EditText input;
     private OrbView orb;
@@ -56,48 +59,81 @@ public class MainActivity extends Activity {
             });
         });
         agent = new Agent(this, text -> runOnUiThread(() -> {
-            add(name() + ": " + text);
+            add(false, text);
             tts.speak(text, TextToSpeech.QUEUE_ADD, null, "reply");
         }));
 
+        int white = Color.rgb(230, 238, 255), dim = Color.rgb(130, 145, 180);
+        getWindow().setStatusBarColor(Color.rgb(20, 16, 48));
+        getWindow().setNavigationBarColor(Color.rgb(3, 5, 12));
+
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.rgb(5, 8, 18));
-        root.setPadding(32, 32, 32, 32);
+        root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{Color.rgb(20, 16, 48), Color.rgb(7, 12, 28), Color.rgb(3, 5, 12)}));
+        root.setPadding(dp(16), dp(12), dp(16), dp(12));
 
         LinearLayout top = new LinearLayout(this);
-        top.addView(button("Settings", this::showSettings), weight());
-        if (hasScreenService()) top.addView(button("Accessibility",
-                () -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))), weight());
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        title = text(24, white);
+        title.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
+        title.setLetterSpacing(0.3f);
+        top.addView(title, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        if (hasScreenService()) top.addView(chip("Screen control",
+                () -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))));
+        top.addView(chip("\u2699 Settings", this::showSettings));
         root.addView(top);
 
         orb = new OrbView(this);
         orb.setContentDescription("Baat shuru ya band karo");
         orb.setOnClickListener(v -> toggle());
-        root.addView(orb, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 3));
+        root.addView(orb, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 4));
 
-        status = text(18, Color.rgb(120, 200, 255));
+        status = text(14, Color.rgb(120, 200, 255));
         status.setGravity(Gravity.CENTER);
+        status.setPadding(0, 0, 0, dp(8));
         root.addView(status);
 
-        log = text(16, Color.rgb(220, 230, 245));
+        messages = new LinearLayout(this);
+        messages.setOrientation(LinearLayout.VERTICAL);
         scroll = new ScrollView(this);
-        scroll.addView(log);
-        root.addView(scroll, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 2));
+        scroll.addView(messages);
+        root.addView(scroll, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 4));
 
+        LinearLayout chips = new LinearLayout(this);
+        for (String[] quick : new String[][]{
+                {"\uD83D\uDD26 Torch", "torch on karo"}, {"Torch off", "torch band karo"},
+                {"\u23F1 Timer", "5 minute ka timer lagao"}, {"\uD83C\uDFB5 Gaane", "YouTube par naye hindi gaane dikhao"},
+                {"\uD83D\uDD0B Battery", "battery kitni hai"}, {"\uD83D\uDCF7 Camera", "camera kholo"},
+                {"\uD83D\uDCDD Notes", "meri saved baatein batao"}}) {
+            chips.addView(chip(quick[0], () -> command(quick[1])));
+        }
+        HorizontalScrollView strip = new HorizontalScrollView(this);
+        strip.setHorizontalScrollBarEnabled(false);
+        strip.setPadding(0, dp(8), 0, dp(8));
+        strip.addView(chips);
+        root.addView(strip);
+
+        LinearLayout bar = new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
         input = new EditText(this);
-        input.setHint("Ya yahan likho");
-        input.setTextColor(Color.WHITE);
-        input.setHintTextColor(Color.GRAY);
+        input.setHint("Kuch bhi likho...");
+        input.setTextColor(white);
+        input.setHintTextColor(dim);
         input.setInputType(InputType.TYPE_CLASS_TEXT);
         input.setImeOptions(EditorInfo.IME_ACTION_SEND);
+        input.setBackground(rounded(Color.rgb(22, 30, 56)));
+        input.setPadding(dp(18), dp(12), dp(18), dp(12));
         input.setOnEditorActionListener((v, action, event) -> {
             command(input.getText().toString());
             return true;
         });
-        root.addView(input);
+        bar.addView(input, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        bar.addView(chip("\u27A4", () -> command(input.getText().toString())));
+        root.addView(bar);
         setContentView(root);
         state(OrbView.IDLE, "Orb dabao aur bolo");
+        add(false, "Namaste! Main " + name() + " hoon. Orb dabao ya neeche se kuch chuno.");
 
         ArrayList<String> wanted = new ArrayList<>();
         for (String p : new String[]{Manifest.permission.READ_CONTACTS, Manifest.permission.RECORD_AUDIO}) {
@@ -106,8 +142,30 @@ public class MainActivity extends Activity {
         if (!wanted.isEmpty()) requestPermissions(wanted.toArray(new String[0]), MIC);
     }
 
-    private LinearLayout.LayoutParams weight() {
-        return new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1);
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    private GradientDrawable rounded(int color) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(color);
+        d.setCornerRadius(dp(22));
+        return d;
+    }
+
+    private TextView chip(String label, Runnable action) {
+        TextView t = text(14, Color.rgb(200, 220, 255));
+        t.setText(label);
+        GradientDrawable shape = rounded(Color.rgb(22, 30, 56));
+        shape.setStroke(dp(1), Color.rgb(55, 80, 140));
+        t.setBackground(shape);
+        t.setPadding(dp(14), dp(10), dp(14), dp(10));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.setMarginStart(dp(8));
+        t.setLayoutParams(lp);
+        t.setOnClickListener(v -> action.run());
+        return t;
     }
 
     private TextView text(int size, int color) {
@@ -121,6 +179,7 @@ public class MainActivity extends Activity {
 
     private void state(int orbState, String label) {
         orb.setState(orbState);
+        title.setText(name().toUpperCase(Locale.ROOT));
         status.setText(name() + " · " + label);
         if (conversation) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -137,15 +196,17 @@ public class MainActivity extends Activity {
         }
     }
 
-    private Button button(String label, Runnable action) {
-        Button b = new Button(this);
-        b.setText(label);
-        b.setOnClickListener(v -> action.run());
-        return b;
-    }
-
-    private void add(String line) {
-        log.append(line + "\n\n");
+    /** A chat bubble: the user's on the right, the assistant's on the left. */
+    private void add(boolean mine, String line) {
+        TextView bubble = text(15, Color.rgb(235, 242, 255));
+        bubble.setText(line);
+        bubble.setBackground(rounded(mine ? Color.rgb(52, 70, 170) : Color.rgb(24, 33, 60)));
+        bubble.setPadding(dp(14), dp(10), dp(14), dp(10));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.gravity = mine ? Gravity.END : Gravity.START;
+        lp.setMargins(mine ? dp(48) : 0, dp(4), mine ? 0 : dp(48), dp(4));
+        messages.addView(bubble, lp);
         scroll.post(() -> scroll.fullScroll(ScrollView.FOCUS_DOWN));
     }
 
@@ -172,7 +233,7 @@ public class MainActivity extends Activity {
         stopListening("Soch raha hoon");
         orb.setState(OrbView.THINKING);
         input.setText("");
-        add("Aap: " + text);
+        add(true, text);
         String command = text;
         new Thread(() -> {
             agent.run(command);

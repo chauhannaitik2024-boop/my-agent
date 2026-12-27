@@ -16,7 +16,8 @@ Install the newer APK over the old one. If Android reports a package conflict, u
 - `my-agent.apk`: full. Play Protect may block browser installs because of the accessibility service.
 
 ## Can do
-Open apps, open the dialer, draft WhatsApp messages, set alarms and timers, remember notes,
+Torch, volume, YouTube/web search, maps directions, SMS/email/calendar drafts, camera, settings screens,
+open apps, open the dialer, draft WhatsApp messages, set alarms and timers, remember notes,
 and tap / type / scroll in other apps. It asks before tapping Send, Delete, Pay and similar.
 
 ## Privacy
