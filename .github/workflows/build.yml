@@ -19,8 +19,17 @@ jobs:
       # Same signing key on every build, so updates install over the old app.
       - uses: actions/cache@v4
         with:
-          path: ~/.android/debug.keystore
-          key: debug-keystore-v1
+          path: ~/signing
+          key: signing-key-v2
+      - name: Create the signing key once
+        run: |
+          mkdir -p ~/signing
+          test -f ~/signing/app.keystore || keytool -genkeypair -keystore ~/signing/app.keystore \
+            -storepass android -keypass android -alias androiddebugkey \
+            -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=My Agent"
+          echo "SIGNING_STORE=$HOME/signing/app.keystore" >> "$GITHUB_ENV"
+      - name: Show signing key fingerprint
+        run: keytool -list -keystore "$SIGNING_STORE" -storepass android
       - run: gradle assembleDebug --no-daemon
       - run: |
           cp app/build/outputs/apk/lite/debug/app-lite-debug.apk my-agent-lite.apk

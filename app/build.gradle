@@ -10,6 +10,11 @@ android {
         versionCode 2
         versionName '0.2'
     }
+    signingConfigs {
+        debug {
+            if (System.getenv('SIGNING_STORE')) storeFile file(System.getenv('SIGNING_STORE'))
+        }
+    }
     // lite has no accessibility service, so Play Protect lets it install from a browser.
     flavorDimensions 'kind'
     productFlavors {
