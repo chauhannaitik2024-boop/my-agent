@@ -70,6 +70,17 @@ class Voice {
         tts.setSpeechRate(0.98f);
     }
 
+    private volatile String mood = "neutral";
+
+    /** Colours the tone of the next replies. */
+    void setMood(String value) {
+        mood = value;
+        float pitch = "excited".equals(value) ? 1.35f : "happy".equals(value) ? 1.27f
+                : "sad".equals(value) || "caring".equals(value) ? 1.08f : 1.2f;
+        tts.setPitch(pitch);
+        tts.setSpeechRate("excited".equals(value) ? 1.08f : "sad".equals(value) || "caring".equals(value) ? 0.9f : 0.98f);
+    }
+
     boolean speaking() { return pending > 0; }
 
     void speak(String text) {
@@ -137,7 +148,8 @@ class Voice {
         c.setDoOutput(true);
         JSONObject words = new JSONObject().put("text", text);
         if (styled) words.put("speech_metadata", new JSONObject()
-                .put("style", "sweet, warm, cheerful young woman talking to a close friend"));
+                .put("style", "sweet, warm young woman talking to a close friend, sounding "
+                        + ("neutral".equals(mood) ? "cheerful" : mood)));
         JSONObject body = new JSONObject()
                 .put("contents", new JSONArray().put(new JSONObject().put("role", "user")
                         .put("parts", new JSONArray().put(words))))

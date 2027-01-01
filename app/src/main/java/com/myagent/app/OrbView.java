@@ -23,6 +23,21 @@ class OrbView extends View {
     private final Path eye = new Path();
     private final Drawable hairBack, body, face, hairFront;
     private int state = IDLE, theme;
+    static final int NEUTRAL = 0, HAPPY = 1, SAD = 2, EXCITED = 3, CARING = 4, SURPRISED = 5, SHY = 6;
+    private static final String[] MOODS = {"neutral", "happy", "sad", "excited", "caring", "surprised", "shy"};
+    // Per mood: inner brow lift, outer brow lift, mouth corner lift, eye openness, blush.
+    private static final float[][] FACES = {
+            {0, 0, 1, 1f, 0}, {2, 3, 7, 0.75f, 0.3f}, {8, -3, -6, 0.7f, 0}, {5, 7, 9, 1.15f, 0.5f},
+            {5, 1, 4, 0.85f, 0.4f}, {10, 10, 0, 1.3f, 0.1f}, {3, 1, 3, 0.6f, 1f}};
+    private final float[] look = {0, 0, 1, 1, 0};
+    private int mood;
+
+    static int moodOf(String name) {
+        for (int i = 0; i < MOODS.length; i++) if (MOODS[i].equals(name)) return i;
+        return NEUTRAL;
+    }
+
+    void setMood(int value) { mood = value; invalidate(); }
     private float level, shown, phase;
     private long last;
 
@@ -69,12 +84,15 @@ class OrbView extends View {
         canvas.restore();
         body.draw(canvas);
         face.draw(canvas);
+        // Ease towards the new expression instead of jumping.
+        for (int i = 0; i < look.length; i++) look[i] += (FACES[mood][i] - look[i]) * 0.15f;
+        drawBrowsAndBlush(canvas);
 
         // Eyes close for a moment every few seconds; they look up while she thinks.
         float cycle = time % 4.2f;
         float open = cycle < 0.16f ? Math.abs(cycle - 0.08f) / 0.08f : 1f;
         float lookUp = state == THINKING ? -3f : 0f;
-        for (int x = 169; x <= 231; x += 62) drawEye(canvas, x, 180, Math.max(0.08f, open), lookUp);
+        for (int x = 169; x <= 231; x += 62) drawEye(canvas, x, 180, Math.max(0.08f, open * look[3]), lookUp + (mood == SHY ? 2.5f : 0f));
         drawMouth(canvas, state == SPEAKING
                 ? Math.abs((float) Math.sin(time * 11) * (float) Math.sin(time * 4.3f)) : 0f);
 
@@ -83,6 +101,26 @@ class OrbView extends View {
         hairFront.draw(canvas);
         canvas.restore();
         canvas.restore();
+    }
+
+    private void drawBrowsAndBlush(Canvas canvas) {
+        ink.setStyle(Paint.Style.FILL);
+        ink.setColor(0xFFFF6FC8);
+        ink.setAlpha((int) (90 * look[4]));
+        canvas.drawOval(146, 203, 179, 221, ink);
+        canvas.drawOval(221, 203, 254, 221, ink);
+        ink.setStyle(Paint.Style.STROKE);
+        ink.setStrokeWidth(3);
+        ink.setColor(0xFF1B5C96);
+        float inner = look[0], outer = look[1];
+        eye.reset();
+        eye.moveTo(150, 160 - outer);
+        eye.quadTo(168, 150 - (inner + outer) / 2, 187, 156 - inner);
+        canvas.drawPath(eye, ink);
+        eye.reset();
+        eye.moveTo(213, 156 - inner);
+        eye.quadTo(232, 150 - (inner + outer) / 2, 250, 160 - outer);
+        canvas.drawPath(eye, ink);
     }
 
     private void drawEye(Canvas canvas, float x, float y, float open, float lookUp) {
@@ -113,27 +151,28 @@ class OrbView extends View {
     }
 
     private void drawMouth(Canvas canvas, float open) {
-        float drop = open * 11;
+        float drop = open * 11 + (mood == SURPRISED ? 7 : mood == EXCITED ? 3 : 0);
+        float corner = 240 - look[2];
         ink.setStyle(Paint.Style.FILL);
         if (drop > 0.5f) {
             eye.reset();
-            eye.moveTo(184, 240);
-            eye.quadTo(200, 236, 216, 240);
-            eye.quadTo(200, 240 + drop * 1.6f, 184, 240);
+            eye.moveTo(184, corner);
+            eye.quadTo(200, 236, 216, corner);
+            eye.quadTo(200, 240 + drop * 1.6f, 184, corner);
             ink.setColor(0xFF5A1240);
             canvas.drawPath(eye, ink);
         }
         ink.setColor(0xFFE0559F);
         eye.reset();
-        eye.moveTo(181, 240);
+        eye.moveTo(181, corner);
         eye.cubicTo(190, 233, 196, 233, 200, 237);
-        eye.cubicTo(204, 233, 210, 233, 219, 240);
-        eye.quadTo(200, 237 + drop * 0.2f, 181, 240);
+        eye.cubicTo(204, 233, 210, 233, 219, corner);
+        eye.quadTo(200, 237 + drop * 0.2f, 181, corner);
         canvas.drawPath(eye, ink);
         eye.reset();
-        eye.moveTo(182, 240);
-        eye.quadTo(200, 241 + drop * 1.5f, 218, 240);
-        eye.quadTo(200, 256 + drop * 1.2f, 182, 240);
+        eye.moveTo(182, corner);
+        eye.quadTo(200, 241 + drop * 1.5f, 218, corner);
+        eye.quadTo(200, 256 + drop * 1.2f, 182, corner);
         canvas.drawPath(eye, ink);
     }
 

@@ -89,6 +89,8 @@ public class MainActivity extends Activity {
         });
         agent = new Agent(this, text -> runOnUiThread(() -> {
             add(name() + ": " + text);
+            orb.setMood(OrbView.moodOf(agent.emotion()));
+            voice.setMood(agent.emotion());
             if (prefs.getBoolean("sound", true)) voice.speak(text);
         }));
         buildScreen();
