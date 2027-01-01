@@ -1,0 +1,31 @@
+PASS old version installed and started
+PASS new version installs over the old one
+PASS new version starts
+tap 'Chat' -> '💬\nChat' [216,1665][432,1777]
+tap 'android.widget.EditText' -> 'Message likho...' [42,1501][908,1628]
+tap 'Bhejo' -> '➤' [908,775][1038,872]
+PASS offline command adds a task
+tap 'android.widget.EditText' -> 'Message likho...' [42,1501][908,1628]
+tap 'Bhejo' -> '➤' [908,775][1038,872]
+PASS battery answered on the phone
+tap 'Tasks' -> '✅\nTasks' [432,1665][648,1777]
+PASS task listed
+tap 'buy milk' -> '☐  buy milk' [84,398][996,455]
+PASS task can be marked done
+tap 'Skills' -> '✨\nSkills' [648,1665][864,1777]
+PASS skills page
+tap 'Settings' -> '⚙\nSettings' [864,1665][1080,1778]
+tap 'Dark theme' -> '🌙  Dark theme' [84,1020][996,1077]
+tap 'Settings' -> '⚙\nSettings' [864,1665][1080,1778]
+PASS light theme applies
+tap 'Chat' -> '💬\nChat' [216,1665][432,1777]
+PASS chat history survives restart
+tap 'History' -> '🕘 History' [368,227][632,324]
+PASS history list
+tap 'android.widget.EditText' -> 'Message likho...' [42,1501][908,1628]
+tap 'Bhejo' -> '➤' [908,775][1038,872]
+PASS without a key it asks for one
+tap 'Hi Richa' -> '○  Hi Richa' [84,280][996,337]
+PASS wake service running after 40 s
+PASS app process alive after wake on
+PASS no crash in the whole run
