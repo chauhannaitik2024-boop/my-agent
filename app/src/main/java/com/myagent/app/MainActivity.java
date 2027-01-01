@@ -232,6 +232,12 @@ public class MainActivity extends Activity {
 
     private void show(int page) {
         boolean changed = current != page;
+        View typing = getCurrentFocus();
+        if (changed && typing != null) {
+            typing.clearFocus();
+            getSystemService(android.view.inputmethod.InputMethodManager.class)
+                    .hideSoftInputFromWindow(typing.getWindowToken(), 0);
+        }
         current = page;
         if (page == 2) fillTasks((LinearLayout) pages[2]);
         if (page == 4) fillSettings((LinearLayout) pages[4]);

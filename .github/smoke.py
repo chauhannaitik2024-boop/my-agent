@@ -61,8 +61,12 @@ def send(text):
     time.sleep(1)
     tap('Bhejo')
     time.sleep(2)
-    adb('shell', 'input', 'keyevent', '111')
-    time.sleep(1)
+    close_keyboard()
+
+def close_keyboard():
+    if 'mInputShown=true' in adb('shell', 'dumpsys', 'input_method'):
+        adb('shell', 'input', 'keyevent', '4')
+        time.sleep(1)
 
 def crashes():
     return [l for l in adb('logcat', '-d').splitlines()
@@ -95,7 +99,7 @@ try:
     tap('buy milk')
     expect('\u2611', 'task can be marked done')
     tap('Skills')
-    expect('PDF', 'skills page')
+    expect('Gaana chalao', 'skills page')
     shot('4-skills')
     tap('Settings')
     shot('5-settings')
