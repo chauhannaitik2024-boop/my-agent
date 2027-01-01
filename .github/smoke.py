@@ -128,6 +128,11 @@ try:
     running = 'WakeService' in adb('shell', 'dumpsys', 'activity', 'services', PKG)
     report.append(('PASS' if running else 'WARN') + ' wake service running after 40 s')
     shot('8-wake')
+    log = adb('logcat', '-d')
+    open(f'{OUT}/wake-log.txt', 'w').write('\n'.join(l for l in log.splitlines() if re.search(
+        r'myagent|vosk|Vosk|Fatal signal| F DEBUG|libc |lowmemorykiller|Kill', l))[-30000:])
+    alive = adb('shell', 'pidof', PKG, check=False).strip()
+    report.append(('PASS' if alive else 'FAIL') + ' app process alive after wake on')
     if crashes():
         raise SystemExit('FAIL: crash\n' + '\n'.join(crashes()))
     report.append('PASS no crash in the whole run')
