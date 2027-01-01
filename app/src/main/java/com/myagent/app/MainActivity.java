@@ -59,7 +59,11 @@ public class MainActivity extends Activity {
     private Uri photo;
     private final TextView[] tabs = new TextView[4];
     private View[] pages;
-    private int current, misses;
+    private int current, failures;
+    /** When the current stretch of silence began. */
+    private long quietSince;
+    /** How long hands-free mode waits in silence before switching the mic off. */
+    private static final long QUIET_LIMIT = 2 * 60 * 1000;
     private LinearLayout messages;
     private ScrollView chatScroll;
     private boolean busy, visible, woken;
@@ -443,6 +447,8 @@ public class MainActivity extends Activity {
         if (busy) { agent.stop(); conversation = false; return; }
         conversation = !conversation;
         voice.stop();
+        quietSince = SystemClock.elapsedRealtime();
+        failures = 0;
         if (conversation) listen();
         else stopListening("Mute");
     }
@@ -450,8 +456,12 @@ public class MainActivity extends Activity {
     /** After a reply: listen again if the conversation is still on. */
     private void next() {
         if (busy || voice.speaking()) return;
-        if (conversation && (visible || background)) listen();
-        else idle();
+        if (conversation && (visible || background)) {
+            quietSince = SystemClock.elapsedRealtime();
+            listen();
+        } else {
+            idle();
+        }
     }
 
     private void end() {
@@ -471,6 +481,7 @@ public class MainActivity extends Activity {
         background = true;
         conversation = true;
         voice.stop();
+        quietSince = SystemClock.elapsedRealtime();
         if (!busy) listen();
         moveTaskToBack(true);
     }
@@ -538,31 +549,28 @@ public class MainActivity extends Activity {
                 ArrayList<String> words = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                 if (words == null || words.isEmpty()) { onError(SpeechRecognizer.ERROR_NO_MATCH); return; }
                 String heard = words.get(0).trim();
-                misses = 0;
-                if (heard.equalsIgnoreCase("stop") || heard.equals("बंद करो") || heard.equals("रुको")) {
-                    onError(SpeechRecognizer.ERROR_CLIENT);
+                failures = 0;
+                if (isGoodbye(heard)) {
+                    finishTalk("Theek hai, bye!");
                 } else {
                     command(heard);
                 }
             }
-            // Try a couple more times before giving up, so one missed word does not end the talk.
+            // Silence is not the end: keep listening until goodbye or a long quiet spell.
             @Override public void onError(int error) {
-                boolean retry = error == SpeechRecognizer.ERROR_NO_MATCH
-                        || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
-                        || error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY;
-                if (retry && conversation && misses++ < 2) {
+                boolean silence = error == SpeechRecognizer.ERROR_NO_MATCH
+                        || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT;
+                if (!silence) failures++;
+                boolean retry = error != SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS
+                        && failures < 5
+                        && SystemClock.elapsedRealtime() - quietSince < QUIET_LIMIT;
+                if (retry && conversation) {
                     orb.postDelayed(() -> {
-                        if (conversation && !busy && (visible || background)) listen();
-                    }, 500);
+                        if (conversation && !busy && !voice.speaking() && (visible || background)) listen();
+                    }, silence ? 250 : 900);
                     return;
                 }
-                misses = 0;
-                conversation = false;
-                stopListening("Mujhe tap karo aur bolo");
-                if (background) {
-                    background = false;
-                    WakeService.setPaused(false);
-                }
+                finishTalk(null);
             }
             @Override public void onRmsChanged(float rms) {
                 orb.setLevel(rms);
@@ -577,8 +585,34 @@ public class MainActivity extends Activity {
         });
         recognizer.startListening(new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN"));
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
+                // Give a pause in the middle of a sentence more time (some phones ignore this).
+                .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2500L)
+                .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 2500L));
         state(OrbView.LISTENING, "Listening");
+    }
+
+    private boolean isGoodbye(String heard) {
+        String h = heard.toLowerCase(Locale.ROOT).replaceAll("[.!?।]", "").trim();
+        for (String word : new String[]{"bye", "bye bye", "stop", "bas", "bas karo", "band karo",
+                "बाय", "बाय बाय", "बस", "बस करो", "बंद करो", "रुको", "स्टॉप"}) {
+            if (h.equals(word) || h.equals(word + " " + name().toLowerCase(Locale.ROOT))) return true;
+        }
+        return false;
+    }
+
+    private void finishTalk(String farewell) {
+        conversation = false;
+        failures = 0;
+        stopListening("Mujhe tap karo aur bolo");
+        if (farewell != null) {
+            add(name() + ": " + farewell);
+            if (prefs.getBoolean("sound", true)) voice.speak(farewell);
+        }
+        if (background) {
+            background = false;
+            WakeService.setPaused(false);
+        }
     }
 
     private void stopListening(String label) {
@@ -818,6 +852,8 @@ public class MainActivity extends Activity {
             orb.postDelayed(() -> {
                 if (!visible || busy) return;
                 conversation = true;
+                quietSince = SystemClock.elapsedRealtime();
+                failures = 0;
                 voice.stop();
                 // Greet first; listening starts when the greeting ends.
                 if (prefs.getBoolean("sound", true)) voice.speak("Hii, bolo na!");
@@ -830,6 +866,12 @@ public class MainActivity extends Activity {
     @Override protected void onPause() {
         super.onPause();
         visible = false;
+        if (agent.tookSound()) {
+            conversation = false;
+            background = false;
+        } else if (conversation && WakeService.running()) {
+            background = true;
+        }
         if (!busy && !background) {
             conversation = false;
             stopListening("Mujhe tap karo aur bolo");

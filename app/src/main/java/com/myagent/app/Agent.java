@@ -86,6 +86,10 @@ class Agent {
     /** Recent commands and replies, so follow-up questions make sense. */
     private final List<String[]> past = new ArrayList<>();
     private volatile boolean stopped;
+    /** True once an action needs the speaker or mic for itself (music, video, call, camera). */
+    private volatile boolean tookSound;
+
+    boolean tookSound() { return tookSound; }
 
     Agent(Context context, Listener listener) {
         this.app = context.getApplicationContext();
@@ -97,6 +101,7 @@ class Agent {
     /** Blocking: run on a background thread. */
     void run(String command) {
         stopped = false;
+        tookSound = false;
         ScreenService screen = ScreenService.instance;
         try {
             SharedPreferences prefs = app.getSharedPreferences("agent", Context.MODE_PRIVATE);
@@ -261,6 +266,8 @@ class Agent {
         ScreenService screen = ScreenService.instance;
         Context starter = screen != null ? screen : app;
         String type = a.optString("type");
+        if (type.equals("play") || type.equals("youtube") || type.equals("call")
+                || type.equals("camera") || type.equals("media")) tookSound = true;
         switch (type) {
             case "open_app":
                 return openApp(starter, a.getString("name"));
