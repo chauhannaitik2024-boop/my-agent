@@ -232,12 +232,12 @@ class Agent {
             JSONObject a = new JSONObject();
             switch (intent[0]) {
                 case "battery":
-                    listener.say("Battery " + app.getSystemService(android.os.BatteryManager.class)
+                    reply(command, "Battery " + app.getSystemService(android.os.BatteryManager.class)
                             .getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY) + "% hai.");
                     return true;
                 case "task":
                     Store.addTask(app, intent[1], 0);
-                    listener.say("Task likh liya: " + intent[1]);
+                    reply(command, "Task likh liya: " + intent[1]);
                     return true;
                 case "torch": a.put("type", "torch").put("on", intent[1].equals("on")); done = "Torch " + intent[1] + "."; break;
                 case "volume": a.put("type", "volume").put("change", intent[1]); done = "Ho gaya."; break;
@@ -247,7 +247,7 @@ class Agent {
             String result = perform(a, Store.prefs(app), false);
             // An app name Gemini might understand better (for example one said in Hindi).
             if (!result.equals("ok") && intent[0].equals("open")) return false;
-            listener.say(result.equals("ok") ? done : result);
+            reply(command, result.equals("ok") ? done : result);
             return true;
         } catch (Exception e) {
             listener.say(friendly(e));
@@ -276,6 +276,12 @@ class Agent {
                         + ". Answer in short Hinglish (Roman script), plain text, no markdown.\n" + query)))
                 .put("tools", new JSONArray().put(new JSONObject().put("google_search", new JSONObject())));
         return generate(prefs, body);
+    }
+
+    /** Answers a command handled on the phone, and keeps it in history like any other. */
+    private void reply(String command, String text) {
+        Store.addHistory(app, command, text);
+        listener.say(text);
     }
 
     /** The last few exchanges, saved across restarts, so follow-up questions make sense. */
