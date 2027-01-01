@@ -70,7 +70,7 @@ def close_keyboard():
 
 def crashes():
     return [l for l in adb('logcat', '-d').splitlines()
-            if 'FATAL EXCEPTION' in l or 'Process: ' + PKG in l or 'ANR in ' + PKG in l]
+            if 'FATAL EXCEPTION' in l or ('Fatal signal' in l and PKG in l) or 'Process: ' + PKG in l or 'ANR in ' + PKG in l]
 
 try:
     adb('shell', 'settings', 'put', 'global', 'window_animation_scale', '0')
@@ -126,13 +126,15 @@ try:
     tap('Hi Richa')
     time.sleep(40)
     running = 'WakeService' in adb('shell', 'dumpsys', 'activity', 'services', PKG)
-    report.append(('PASS' if running else 'WARN') + ' wake service running after 40 s')
+    report.append(('PASS' if running else 'FAIL') + ' wake service running after 40 s')
     shot('8-wake')
     log = adb('logcat', '-d')
     open(f'{OUT}/wake-log.txt', 'w').write('\n'.join(l for l in log.splitlines() if re.search(
         r'myagent|vosk|Vosk|Fatal signal| F DEBUG|libc |lowmemorykiller|Kill', l))[-30000:])
     alive = adb('shell', 'pidof', PKG, check=False).strip()
     report.append(('PASS' if alive else 'FAIL') + ' app process alive after wake on')
+    if not (running and alive):
+        raise SystemExit('FAIL: wake word service did not stay up')
     if crashes():
         raise SystemExit('FAIL: crash\n' + '\n'.join(crashes()))
     report.append('PASS no crash in the whole run')
