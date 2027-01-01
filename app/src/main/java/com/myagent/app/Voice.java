@@ -78,7 +78,8 @@ class Voice {
         float pitch = "excited".equals(value) ? 1.35f : "happy".equals(value) ? 1.27f
                 : "sad".equals(value) || "caring".equals(value) ? 1.08f : 1.2f;
         tts.setPitch(pitch);
-        tts.setSpeechRate("excited".equals(value) ? 1.08f : "sad".equals(value) || "caring".equals(value) ? 0.9f : 0.98f);
+        float pace = "excited".equals(value) ? 1.08f : "sad".equals(value) || "caring".equals(value) ? 0.9f : 0.98f;
+        tts.setSpeechRate(pace * prefs.getInt("speed", 100) / 100f);
     }
 
     boolean speaking() { return pending > 0; }

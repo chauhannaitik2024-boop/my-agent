@@ -59,6 +59,32 @@ public class WakeService extends Service {
         return name().equals("richa") ? new String[]{"richa", "reach a", "rich a"} : new String[]{name()};
     }
 
+    /** What must be heard in English: the user's own phrase, or a greeting plus the name. */
+    private java.util.List<String> phrases() {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        String own = custom();
+        if (!own.isEmpty()) {
+            out.add(own);
+            return out;
+        }
+        for (String spoken : spokenNames()) for (String greeting : GREETINGS) out.add(greeting + spoken);
+        return out;
+    }
+
+    private String custom() {
+        return getSharedPreferences("agent", MODE_PRIVATE).getString("wake_phrase", "")
+                .toLowerCase(Locale.ROOT).replaceAll("[^a-z ]", "").trim();
+    }
+
+    /** The mic rests while the screen is off: saves battery, and the app cannot open then anyway. */
+    private boolean screenOff;
+    private final android.content.BroadcastReceiver screen = new android.content.BroadcastReceiver() {
+        @Override public void onReceive(android.content.Context c, Intent i) {
+            screenOff = Intent.ACTION_SCREEN_OFF.equals(i.getAction());
+            update();
+        }
+    };
+
     @Override public IBinder onBind(Intent intent) { return null; }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
@@ -72,7 +98,7 @@ public class WakeService extends Service {
         getSystemService(NotificationManager.class).createNotificationChannel(channel);
         Notification n = new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-                .setContentTitle("\"Hi " + name() + "\" sun raha hoon")
+                .setContentTitle("\"" + (custom().isEmpty() ? "Hi " + name() : custom()) + "\" sun raha hoon")
                 .setContentText("Mic chalu hai. Band karne ke liye Stop dabao.")
                 .setContentIntent(PendingIntent.getActivity(this, 0,
                         new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE))
@@ -87,8 +113,17 @@ public class WakeService extends Service {
         }
         if (instance == null) {
             instance = this;
+            android.content.IntentFilter filter = new android.content.IntentFilter(Intent.ACTION_SCREEN_OFF);
+            filter.addAction(Intent.ACTION_SCREEN_ON);
+            registerReceiver(screen, filter);
+            screenOff = !getSystemService(android.os.PowerManager.class).isInteractive();
             load("model-en-in", "model", loaded -> {
                 model = loaded;
+                // The second (Hindi) model is skipped on low-memory phones.
+                if (getSystemService(android.app.ActivityManager.class).isLowRamDevice()) {
+                    update();
+                    return;
+                }
                 load("model-hi", "model-hi", hindi -> {
                     hindiModel = hindi;
                     update();
@@ -106,9 +141,11 @@ public class WakeService extends Service {
     }
 
     private void update() {
-        if (paused) {
+        boolean ready = model != null && (hindiModel != null
+                || getSystemService(android.app.ActivityManager.class).isLowRamDevice());
+        if (paused || screenOff) {
             stopMic();
-        } else if (listener == null && model != null && hindiModel != null) {
+        } else if (listener == null && ready) {
             listening = true;
             listener = new Thread(this::listenLoop);
             listener.start();
@@ -122,12 +159,11 @@ public class WakeService extends Service {
         Recognizer english = null, hindi = null;
         try {
             JSONArray words = new JSONArray();
-            for (String spoken : spokenNames()) {
-                for (String greeting : GREETINGS) words.put(greeting + spoken);
-            }
+            java.util.List<String> wanted = phrases();
+            for (String phrase : wanted) words.put(phrase);
             words.put("[unk]");
             english = new Recognizer(model, 16000f, words.toString());
-            if (name().equals("richa")) {
+            if (hindiModel != null && custom().isEmpty() && name().equals("richa")) {
                 JSONArray said = new JSONArray();
                 for (String spoken : HINDI) said.put(spoken);
                 said.put("[unk]");
@@ -142,9 +178,7 @@ public class WakeService extends Service {
                 if (n < 0) throw new IllegalStateException("mic");
                 String heard = feed(english, buffer, n);
                 boolean called = false;
-                for (String spoken : spokenNames()) {
-                    for (String greeting : GREETINGS) called |= heard.contains(greeting + spoken);
-                }
+                for (String phrase : wanted) called |= heard.contains(phrase);
                 if (hindi != null) {
                     String other = feed(hindi, buffer, n);
                     for (String spoken : HINDI) called |= other.contains(spoken);
@@ -198,6 +232,7 @@ public class WakeService extends Service {
 
     @Override public void onDestroy() {
         destroyed = true;
+        if (instance == this) unregisterReceiver(screen);
         stopMic();
         if (model != null) model.close();
         if (hindiModel != null) hindiModel.close();

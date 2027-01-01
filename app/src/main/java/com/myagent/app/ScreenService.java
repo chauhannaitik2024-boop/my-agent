@@ -162,7 +162,8 @@ public class ScreenService extends AccessibilityService {
         main.post(() -> {
             if (stopButton != null) return;
             stopButton = new Button(this);
-            stopButton.setText("STOP");
+            stopButton.setText("\u25A0 STOP");
+            stopButton.setContentDescription("Stop automation");
             stopButton.setOnClickListener(v -> onStop.run());
             WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
                     WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
