@@ -188,9 +188,10 @@ public class WakeService extends Service {
         if (destroyed || paused) return;
         stopMic();
         if (!Settings.canDrawOverlays(this)) return;
+        MainActivity.wakeRequested = true;
         startActivity(new Intent(this, MainActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                .putExtra("wake", true));
+                );
         // If the screen did not open (phone locked), start listening again.
         main.postDelayed(() -> { if (!destroyed) update(); }, 4000);
     }

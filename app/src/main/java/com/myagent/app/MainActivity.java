@@ -46,6 +46,8 @@ public class MainActivity extends Activity {
     static final String DEFAULT_MODEL = "gemini-3.5-flash-lite";
     static final String DEFAULT_NAME = "Richa";
     private static final int MIC = 3, PHOTO = 4;
+    /** Set only by our own wake listener and tile. */
+    static volatile boolean wakeRequested;
     private static final int WHITE = 0xFFEAF6FF, DIM = 0xFF8FB4C4;
 
     private SharedPreferences prefs;
@@ -66,7 +68,7 @@ public class MainActivity extends Activity {
     private static final long QUIET_LIMIT = 2 * 60 * 1000;
     private LinearLayout messages;
     private ScrollView chatScroll;
-    private boolean busy, visible, woken;
+    private boolean busy, visible;
     /** True while hands-free conversation is on. */
     private boolean conversation;
     /** True after Minimize: the conversation carries on behind other apps. */
@@ -98,8 +100,6 @@ public class MainActivity extends Activity {
             if (checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) wanted.add(p);
         }
         if (!wanted.isEmpty()) requestPermissions(wanted.toArray(new String[0]), MIC);
-        woken = getIntent().getBooleanExtra("wake", false);
-        getIntent().removeExtra("wake");
     }
 
     private void buildScreen() {
@@ -497,7 +497,7 @@ public class MainActivity extends Activity {
     // ---- talking ----
 
     private boolean needsKey() {
-        if (!prefs.getString("key", "").isEmpty()) return false;
+        if (!Secret.load(prefs).isEmpty()) return false;
         conversation = false;
         showSettings();
         return true;
@@ -732,7 +732,7 @@ public class MainActivity extends Activity {
         box.addView(card("\uD83E\uDDE0  Memory", "Mujhe kya yaad hai", this::showMemory));
         if (hasScreenService()) box.addView(card("\u267F  Screen control", "Accessibility on karo",
                 () -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))));
-        EditText key = field(box, "Gemini API key", prefs.getString("key", ""));
+        EditText key = field(box, "Gemini API key", Secret.load(prefs));
         key.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         EditText model = field(box, "Model", prefs.getString("model", DEFAULT_MODEL));
         EditText name = field(box, "Assistant ka naam", name());
@@ -745,8 +745,8 @@ public class MainActivity extends Activity {
         box.addView(natural);
         box.addView(pill("Save", () -> {
             String n = name.getText().toString().trim();
+            Secret.save(prefs, key.getText().toString().trim());
             prefs.edit()
-                    .putString("key", key.getText().toString().trim())
                     .putString("model", model.getText().toString().trim())
                     .putString("name", n.isEmpty() ? DEFAULT_NAME : n)
                     .putString("style", style.getText().toString().trim())
@@ -823,11 +823,6 @@ public class MainActivity extends Activity {
 
     // ---- lifecycle ----
 
-    @Override protected void onNewIntent(Intent intent) {
-        super.onNewIntent(intent);
-        if (intent.getBooleanExtra("wake", false)) woken = true;
-    }
-
     @Override protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
         if (photo != null) out.putString("photo", photo.toString());
@@ -847,8 +842,8 @@ public class MainActivity extends Activity {
                 && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
         if (wakeOn && !WakeService.running()) startWake();
         link.setText(wakeOn ? "\u25CF WAKE ON" : "\u25CB PHONE LINK");
-        if (woken) {
-            woken = false;
+        if (wakeRequested) {
+            wakeRequested = false;
             orb.postDelayed(() -> {
                 if (!visible || busy) return;
                 conversation = true;

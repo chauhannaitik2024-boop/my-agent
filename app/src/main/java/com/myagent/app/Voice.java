@@ -133,7 +133,7 @@ class Voice {
         c.setConnectTimeout(8000);
         c.setReadTimeout(20000);
         c.setRequestProperty("Content-Type", "application/json");
-        c.setRequestProperty("x-goog-api-key", prefs.getString("key", ""));
+        c.setRequestProperty("x-goog-api-key", Secret.load(prefs));
         c.setDoOutput(true);
         JSONObject words = new JSONObject().put("text", text);
         if (styled) words.put("speech_metadata", new JSONObject()

@@ -236,7 +236,7 @@ class Agent {
         c.setConnectTimeout(20000);
         c.setReadTimeout(60000);
         c.setRequestProperty("Content-Type", "application/json");
-        c.setRequestProperty("x-goog-api-key", prefs.getString("key", ""));
+        c.setRequestProperty("x-goog-api-key", Secret.load(prefs));
         c.setDoOutput(true);
         try (OutputStream out = c.getOutputStream()) {
             out.write(body.toString().getBytes(StandardCharsets.UTF_8));
