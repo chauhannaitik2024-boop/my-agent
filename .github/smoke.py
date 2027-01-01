@@ -32,8 +32,11 @@ def tap(want):
         shot('missing')
         raise SystemExit('FAIL: not on screen: ' + want)
     x1, y1, x2, y2 = map(int, re.findall(r'\d+', n.get('bounds')))
-    adb('shell', 'input', 'tap', str((x1 + x2) // 2), str((y1 + y2) // 2))
-    time.sleep(1.5)
+    report.append(f'tap {want!r} -> {n.get("text")!r} {n.get("bounds")}')
+    # A short press: a plain tap is sometimes dropped by a slow emulator.
+    x, y = str((x1 + x2) // 2), str((y1 + y2) // 2)
+    adb('shell', 'input', 'swipe', x, y, x, y, '120')
+    time.sleep(3)
 
 def expect(want, what):
     for _ in range(5):
@@ -78,6 +81,8 @@ try:
     launch()
     expect('RICHA', 'new version starts')
     shot('1-home')
+    adb('shell', 'uiautomator', 'dump', '/sdcard/home.xml', check=False)
+    adb('pull', '/sdcard/home.xml', OUT + '/home.xml', check=False)
     tap('Chat')
     send('add task buy milk')
     expect('Task likh liya', 'offline command adds a task')
